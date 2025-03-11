@@ -1,0 +1,324 @@
+
+
+package opt.Algorithm;
+
+import opt.Common.DAGEdge;
+import opt.Common.DAGGraph;
+import opt.Common.DAGNode;
+import opt.Common.ScheduleResult;
+
+import java.util.*;
+
+/**
+ * DAGMemoryOptimizer - 优化DAG调度以最小化内存使用
+ * 通过重新调度节点来减少峰值内存消耗
+ */
+public class DAGMemoryOptimizer {
+    // 内存分析数据结构
+    public static class MemoryProfile {
+        public int maxMemory;
+        public int peakTime;
+        public String peakNode;
+        public Map<Integer, Integer> memoryOverTime;
+
+        public MemoryProfile(int maxMemory, int peakTime, String peakNode, Map<Integer, Integer> memoryOverTime) {
+            this.maxMemory = maxMemory;
+            this.peakTime = peakTime;
+            this.peakNode = peakNode;
+            this.memoryOverTime = memoryOverTime;
+        }
+    }
+
+    /**
+     * 根据调度计算内存使用情况
+     */
+    public static MemoryProfile calculateMemoryUsage(DAGGraph graph, List<ScheduleResult> results) {
+        // 快速查找的映射
+        Map<String, DAGNode> nodeMap = new HashMap<>();
+        for (DAGNode node : graph.nodes) {
+            nodeMap.put(node.uuid, node);
+        }
+
+        // 构建依赖图
+        Map<String, List<String>> dependents = new HashMap<>();  // 节点到其依赖者的映射
+        Map<String, List<String>> dependencies = new HashMap<>(); // 节点到其依赖项的映射
+
+        // 初始化映射
+        for (String nodeUuid : nodeMap.keySet()) {
+            dependents.put(nodeUuid, new ArrayList<>());
+            dependencies.put(nodeUuid, new ArrayList<>());
+        }
+
+        // 填充依赖映射
+        for (DAGEdge edge : graph.edges) {
+            dependents.get(edge.from).add(edge.to);
+            dependencies.get(edge.to).add(edge.from);
+        }
+
+        // 跟踪执行时间
+        int maxTime = 0;
+        Map<Integer, List<String>> startTimeMap = new HashMap<>();
+        Map<Integer, List<String>> endTimeMap = new HashMap<>();
+        Map<String, Integer> startTimes = new HashMap<>();
+        Map<String, Integer> endTimes = new HashMap<>();
+
+        for (ScheduleResult result : results) {
+            startTimes.put(result.getUuid(), result.getStartTime());
+            endTimes.put(result.getUuid(), result.getFinishTime());
+
+            if (!startTimeMap.containsKey(result.getStartTime())) {
+                startTimeMap.put(result.getStartTime(), new ArrayList<>());
+            }
+            startTimeMap.get(result.getStartTime()).add(result.getUuid());
+
+            if (!endTimeMap.containsKey(result.getFinishTime())) {
+                endTimeMap.put(result.getFinishTime(), new ArrayList<>());
+            }
+            endTimeMap.get(result.getFinishTime()).add(result.getUuid());
+
+            maxTime = Math.max(maxTime, result.getFinishTime());
+        }
+
+        // 计算随时间变化的内存使用情况
+        Map<Integer, Integer> memoryOverTime = new TreeMap<>();
+        int currentMemory = 0;
+        int maxMemory = 0;
+        int peakTime = 0;
+        String peakNode = "";
+
+        // 跟踪活动节点及其剩余依赖者
+        Map<String, Integer> remainingDependents = new HashMap<>();
+        for (String nodeUuid : nodeMap.keySet()) {
+            remainingDependents.put(nodeUuid, dependents.get(nodeUuid).size());
+        }
+
+        // 模拟执行
+        for (int time = 0; time <= maxTime; time++) {
+            // 在此时间开始的节点
+            if (startTimeMap.containsKey(time)) {
+                for (String uuid : startTimeMap.get(time)) {
+                    if (nodeMap.containsKey(uuid) && nodeMap.get(uuid).cost != 0) {
+                        currentMemory += nodeMap.get(uuid).demand;
+                    }
+                }
+            }
+
+            // 在此时间结束的节点
+            if (endTimeMap.containsKey(time)) {
+                for (String uuid : endTimeMap.get(time)) {
+                    // 减少依赖项的剩余依赖者
+                    if (dependencies.containsKey(uuid)) {
+                        for (String dep : dependencies.get(uuid)) {
+                            if (remainingDependents.containsKey(dep)) {
+                                remainingDependents.put(dep, remainingDependents.get(dep) - 1);
+                                // 如果没有更多依赖者，释放内存
+                                if (remainingDependents.get(dep) == 0 &&
+                                        nodeMap.containsKey(dep) &&
+                                        nodeMap.get(dep).cost != 0) {
+                                    currentMemory -= nodeMap.get(dep).demand;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            memoryOverTime.put(time, currentMemory);
+
+            // 跟踪峰值内存使用
+            if (currentMemory > maxMemory) {
+                maxMemory = currentMemory;
+                peakTime = time;
+
+                // 查找在此时间开始的节点（潜在的峰值原因）
+                if (startTimeMap.containsKey(time)) {
+                    for (String uuid : startTimeMap.get(time)) {
+                        if (nodeMap.containsKey(uuid) && nodeMap.get(uuid).cost != 0) {
+                            peakNode = uuid;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        return new MemoryProfile(maxMemory, peakTime, peakNode, memoryOverTime);
+    }
+
+    /**
+     * 查找可以移到峰值节点之前的候选节点
+     */
+    public static List<String> findCandidateNodes(DAGGraph graph, String peakNode) {
+        // 从graph对象中获取候选节点
+        return graph.candidateNodesMap.get(peakNode);
+    }
+
+    /**
+     * 尝试移动每个候选节点并选择最佳选项
+     */
+    public static List<ScheduleResult> optimizeMemoryUsage(DAGGraph graph, List<ScheduleResult> results) {
+        // 计算初始内存配置文件
+        MemoryProfile profile = calculateMemoryUsage(graph, results);
+        System.out.println("初始峰值内存: " + profile.maxMemory + " 在时间 " + profile.peakTime +
+                ", 由节点 " + profile.peakNode + " 引起");
+
+        if (profile.peakNode == null || profile.peakNode.isEmpty()) {
+            System.out.println("未找到峰值节点。无法优化。");
+            return results;
+        }
+
+        // 找出可以移动的候选节点
+        List<String> candidates = findCandidateNodes(graph, profile.peakNode);
+        if (candidates == null) {
+            System.out.println("未找到可移动的候选节点。无法进一步优化。");
+            return results;
+        }
+
+        System.out.println("找到 " + candidates.size() + " 个可能被移动的候选节点");
+
+        if (candidates.isEmpty()) {
+            System.out.println("未找到可移动的候选节点。无法进一步优化。");
+            return results;
+        }
+
+        // 对每个候选节点，尝试将其移动到峰值节点之前
+        List<ScheduleResult> bestResults = results;
+        int bestMemoryReduction = 0;
+        String bestCandidate = "";
+
+        // 从graph中获取节点的正确持续时间（考虑节点cost和边cost）
+        Map<String, Integer> nodeDurations = graph.nodeDurations;
+
+        // 获取所有节点的映射
+        Map<String, ScheduleResult> resultMap = new HashMap<>();
+        for (ScheduleResult result : results) {
+            resultMap.put(result.getUuid(), result);
+        }
+
+        int peakNodeStartTime = resultMap.get(profile.peakNode).getStartTime();
+
+        for (String candidate : candidates) {
+            if (!nodeDurations.containsKey(candidate) || !resultMap.containsKey(candidate)) {
+                continue;
+            }
+
+            // 创建结果列表的副本进行修改
+            List<ScheduleResult> modifiedResults = copyResults(results);
+            Map<String, ScheduleResult> modifiedResultMap = new HashMap<>();
+            for (ScheduleResult result : modifiedResults) {
+                modifiedResultMap.put(result.getUuid(), result);
+            }
+
+            int candidateDuration = nodeDurations.get(candidate);
+            ScheduleResult candidateResult = modifiedResultMap.get(candidate);
+
+            // 将候选节点移动到峰值节点之前
+            candidateResult.startTime = peakNodeStartTime;
+            candidateResult.finishTime = peakNodeStartTime + candidateDuration;
+
+            // 调整所有后续节点（按候选节点的持续时间移动）
+            for (ScheduleResult result : modifiedResults) {
+                if (!result.getUuid().equals(candidate) && result.getStartTime() >= peakNodeStartTime) {
+                    result.startTime += candidateDuration;
+                    result.finishTime += candidateDuration;
+                }
+            }
+
+            // 计算新的内存配置文件
+            MemoryProfile newProfile = calculateMemoryUsage(graph, modifiedResults);
+            int memoryReduction = profile.maxMemory - newProfile.maxMemory;
+
+            System.out.println("移动节点 " + candidate + " 减少峰值内存 " + memoryReduction +
+                    " 至 " + newProfile.maxMemory);
+
+            if (memoryReduction > bestMemoryReduction) {
+                bestMemoryReduction = memoryReduction;
+                bestResults = modifiedResults;
+                bestCandidate = candidate;
+            }
+        }
+
+        if (bestMemoryReduction > 0) {
+            System.out.println("最佳优化: 移动节点 " + bestCandidate +
+                    " 减少峰值内存 " + bestMemoryReduction);
+            return bestResults;
+        } else {
+            System.out.println("通过移动节点未实现内存减少。保持原始调度。");
+            return results;
+        }
+    }
+
+    /**
+     * 尝试多次迭代优化以获得更好的结果
+     */
+    public static List<ScheduleResult> iterativeOptimize(DAGGraph graph, List<ScheduleResult> results, int maxIterations) {
+        List<ScheduleResult> currentBest = results;
+        MemoryProfile initialProfile = calculateMemoryUsage(graph, currentBest);
+        int initialPeakMemory = initialProfile.maxMemory;
+
+        System.out.println("开始迭代优化。初始峰值内存: " + initialPeakMemory);
+
+        for (int i = 0; i < maxIterations; i++) {
+            List<ScheduleResult> optimized = optimizeMemoryUsage(graph, currentBest);
+            MemoryProfile optimizedProfile = calculateMemoryUsage(graph, optimized);
+
+            if (optimizedProfile.maxMemory < initialProfile.maxMemory) {
+                System.out.println("迭代 " + (i + 1) + ": 内存从 " +
+                        initialProfile.maxMemory + " 减少到 " + optimizedProfile.maxMemory);
+                currentBest = optimized;
+                initialProfile = optimizedProfile;
+            } else {
+                System.out.println("迭代 " + (i + 1) + ": 没有进一步改进。停止。");
+                break;
+            }
+        }
+
+        MemoryProfile finalProfile = calculateMemoryUsage(graph, currentBest);
+        System.out.println("优化完成。最终峰值内存: " + finalProfile.maxMemory +
+                " (减少了 " + (initialPeakMemory - finalProfile.maxMemory) + ")");
+
+        return currentBest;
+    }
+
+    /**
+     * 创建ScheduleResult列表的深拷贝
+     */
+    public static List<ScheduleResult> copyResults(List<ScheduleResult> original) {
+        List<ScheduleResult> copy = new ArrayList<>();
+
+        for (ScheduleResult result : original) {
+            ScheduleResult resultCopy = new ScheduleResult(
+                    result.getUuid(),
+                    result.getName(),
+                    result.getTypename(),
+                    result.getStartTime(),
+                    result.getFinishTime()
+            );
+            copy.add(resultCopy);
+        }
+
+        return copy;
+    }
+
+    /**
+     * 打印内存配置文件信息
+     */
+    public static void printMemoryProfile(MemoryProfile profile) {
+        System.out.println("最大内存: " + profile.maxMemory);
+        System.out.println("最大内存 (MB): " + (profile.maxMemory / 1024.0 / 1024.0));
+        System.out.println("最大内存 (GB): " + (profile.maxMemory / 1024.0 / 1024.0 / 1024.0));
+        System.out.println("峰值时间: " + profile.peakTime);
+        System.out.println("峰值节点: " + profile.peakNode);
+    }
+
+    /**
+     * 获取调度的makespan（最晚节点的结束时间）
+     */
+    public static int getScheduleMakespan(List<ScheduleResult> results) {
+        int makespan = 0;
+        for (ScheduleResult result : results) {
+            makespan = Math.max(makespan, result.getFinishTime());
+        }
+        return makespan;
+    }
+}

@@ -1,0 +1,15 @@
+package opt.Common;
+
+import java.util.Random;
+
+public class Parameter {
+    public static boolean DEBUG = false;
+    public static boolean useDynamicEFT = true;
+    public static int priorityType = 0;
+    public static double alpha = 0.5;
+    public static double beta = 0.5;
+    public static int topK = 20;
+    public static int depth = 100;
+    public static int localSearchSize = 100;
+    public static Random random = new Random(804);
+}

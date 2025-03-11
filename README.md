@@ -1,31 +1,151 @@
-## README的意义
+求解DAG图最短执行时间，将不能同时执行的communication_edge看作是一个节点，
+一共有三种类型的节点，同一时间每种节点只能执行一个，边可以同时执行。
 
-README 文件通常是项目的第一个入口点。你应该通过 README 明确地告诉大家，为什么他们应该使用你的项目，以及安装和使用的方法。
+topsort + 节点选择规则 [链接](readme/topsort.md) 优先调度最早开始 + 考虑communication_edge选择
 
-如果在仅仅看文档而不看代码的情况下就可以使用你的项目，该文档就完成了。 这个非常重要，因为这将使项目的文档接口与其内部实现分开，只要接口保持不变，就可以自由更改项目的内部结构。 
+topsort + 最长路径节点优先 [链接](readme/topsort+longestpath.md) 优先调度最长路径节点 + 优先调度最早开始 + 考虑communication_edge选择
 
-**文档，而不是代码定义了项目的使用方式。**
+gurobi [链接](readme/gurobi.md)
 
-一个规范的README文档能减少用户检索信息的时间。
+ortools 见 DAG_ortools文件夹，ortools java环境配不出来，用python写的 [链接](DAG_ortools/README.md)
 
-## 标准 README
+graph 的 edge 存在错误，对其进行错误检测，详见 DAGGraph.updateEdgeTypes
 
-一个标准的README文件应当至少包含以下的内容：
+HEFT [链接](readme/HEFT.md) 优先调度上行等级高(HEFT)的节点
 
-- 项目背景：说明创建本项目的背景与动机，创建本项目试图解决的问题 
-- 安装方法：说明如何快速上手使用该项目
-- 使用方法：列出本项目能够提供的功能以及使用这些功能的方法
-- 文档：现阶段antcode鼓励用户使用语雀组织项目文档，在README上应当放入项目的语雀文档链接
+EFT[链接](readme/EFT.md) 优先调度最早完成时间(EFT)的节点
 
-## 附加内容
+HEFT+EFT [链接](readme/HEFT+EFT.md) priority = HEFT - EFT (这里的EFT考虑了当前资源的可用性来计算)
 
-视项目的实际情况，同样也应该包含以下内容：
+HybridScheduler_v0 communication_edge EFT = EFT + 下一个节点cost
 
-- 项目特性：说明本项目相较于其他同类项目所具有的特性
-- 兼容环境：说明本项目能够在什么平台上运行
-- 使用示例：展示一些使用本项目的小demo
-- 主要项目负责人：使用“@”标注出本项目的主要负责人，方便项目的用户沟通
-- 参与贡献的方式：规定好其他用户参与本项目并贡献代码的方式
-- 项目的参与者：列出项目主要的参与人
-- 已知用户：列出已经在生产环境中使用了本项目的全部或部分组件的公司或组织
-- 赞助者：列出为本项目提供赞助的用户
+HybridScheduler_v1 communication_edge的EFT = 下一个节点EFT (预先计算了所有任务的EFT) 更合理
+
+HybridScheduler_v2 cost为0的节点不考虑类型执行冲突
+
+HybridScheduler_v3 = v0 + v1 通过useDynamicEFT进行选择
+
+HybridScheduler_v4 = v2 + v3 通过useDynamicEFT进行选择 以及 cost为0的节点不考虑类型执行冲突
+
+
+| Scheduler               | demo       | debug_demo | llama_7b    | gantt    |
+|-------------------------|------------|------------|-------------|----------|
+| 文档                      | 39         | 5352       | 1691894     | 964923   |
+| gurobi                  | 39         | ---        | ---         | ---       | 
+| ortools                 | 39         | ---        | ---         | ---       |
+| topsort                 | 39         | 5142       | 1427217     | 1085773   |
+| longestpath             | 39         | 5140       | 1421029     | 1085631   |
+| HEFT                    | 42         | 4962       | 1523838     | 990490    |
+| EFT                     | 39         | 5297       | 1417589     | 1150066   |
+| HEFT+EFT                | 40         | 4939       | 1437059     | 964636    |
+| Hybrid_v0               | 40         | 4939       | 1437059     | 964636    |
+| Hybrid_v1               | 40         | 4952       | 1358021     | 968504    |
+| 以下修改为cost为0的节点不考虑类型执行冲突 |
+| Hybrid_v2(HEFT)         | 42         | 4994       | 1530197     | 984686    |
+| Hybrid_v2(EFT)          | 39         | 5341       | 1431051     | 1106643   |
+| Hybrid_v2               | 42         | 4952       | 1358251     | 964611    |
+
+
+HybridScheduler_v4_3 仅考虑DAG
+
+HybridScheduler_v5 加入内存限制
+
+HybridScheduler_v5_6 结果正确，保留dynamicEFT
+
+HybridScheduler_v5_7 dynamicEFT = true
+
+HybridScheduler_v5_8 一次执行多个调度，不break，和5_7结果应该是一样的
+
+6_1 tree search topK 并行
+
+6_2 数组模拟6_1
+
+6_5 topK + depth
+
+问题描述：
+
+Neural Network的模型的训练任务可以通过抽象的⽅式(例如StableHLO规范)构建出⼀个DAG图：这个图的节点 Vertex 会有两种不同的类型，计算节点与通讯节点（普通通讯节点和async通讯节点）。 节点与节点之间会通过有向边 Edge 来连接，这个边确定了节点和节点在执⾏上的依赖关系。每⼀个节 点都有⼀个计算耗时以及内存资源的占⽤，并且边也会有⼀个耗时，即边是有权重的。
+这个DAG除了在⽗⼦节点的依赖关系需要满⾜以外，还需要满⾜以下两种约束：
+● 同类型的节点不能同时执⾏，但不同类型的执⾏时间可重 叠，
+● 计算节点到计算节点的边或计算到通讯的边可以重叠，但是，通 讯到通讯的边执⾏时间不能重叠
+给定一个dag图graph，其中包含nodes和edges，需要给出dag图的调度顺序，目标是最小化整个dag图调度完成时间
+nodes中有typename，cost，space cost属性，在调度时相同typename的节点在同一时间只能执行一个，typename的种类有多个,cost是节点执行需要的时间，space cost是节点在执行时占用的资源，节点的内存在后继节点全部执行完之后才能释放 
+cost为0的节点没有执行限制，只要入度为0就可以立刻调度，不需要考虑执行时间和内存占用
+edge分为communication和其他，communication edge不能同时执行，其他类型的edge可以同时执行，edge的cost也会算入执行时间，communication edge的start time需要等于from node的end time，end time需要等于to node的start time
+
+
+## prompt
+
+对于一个dag问题的调度，我已经获得了一个可行解，我希望通过local search降低整个解的内存消耗，即使这样会导致最终的makespan增加
+
+给定inputPath，json文件内容如下
+
+{
+"nodes": [
+{ "uuid": "0","typename": "compute", "name": "0", "cost": 10, "space_cost": 5 },
+{ "uuid": "1","typename": "compute", "name": "1", "cost": 9 , "space_cost": 5 },
+{ "uuid": "2","typename": "communication", "name": "2", "cost": 4, "space_cost": 5 },
+{ "uuid": "21","typename": "communication", "name": "21", "cost": 4, "space_cost": 5 },
+{ "uuid": "3","typename": "communication", "name": "3", "cost": 4, "space_cost": 5 },
+{ "uuid": "4","typename": "communication", "name": "4", "cost": 4, "space_cost": 5 },
+{ "uuid": "5","typename": "compute", "name": "5", "cost": 10 , "space_cost": 5 }],
+"edges": [
+{ "from": "0", "to": "1", "typename": "compute", "cost": 1 },
+{ "from": "0", "to": "2", "typename": "compute", "cost": 1 },
+{ "from": "0", "to": "21", "typename": "compute", "cost": 1 },
+{ "from": "1", "to": "5", "typename": "compute", "cost": 3 },
+{ "from": "2", "to": "3", "typename": "communication", "cost": 3 },
+{ "from": "21", "to": "4", "typename": "communication", "cost": 2 },
+{ "from": "3", "to": "5", "typename": "compute", "cost": 2 },
+{ "from": "4", "to": "5", "typename": "compute", "cost": 1 }]
+}
+其中包含了节点的边依赖关系和节点的运行时间cost，和节点的内存占用space cost
+
+还给出outputPath，内容如下
+{"nodes":[
+{"name":"0","startTime":0,"endTime":10,"uuid":"0","typename":"compute"},
+{"name":"1","startTime":11,"endTime":20,"uuid":"1","typename":"compute"},
+{"name":"2","startTime":11,"endTime":15,"uuid":"2","typename":"communication"},
+{"name":"3","startTime":18,"endTime":22,"uuid":"3","typename":"communication"},
+{"name":"21","startTime":22,"endTime":26,"uuid":"21","typename":"communication"},
+{"name":"4","startTime":28,"endTime":32,"uuid":"4","typename":"communication"},
+{"name":"5","startTime":33,"endTime":43,"uuid":"5","typename":"compute"}
+]}
+
+这是一个可行解，包含了节点的调度顺序，
+
+你需要从path中读入两个json文件，然后对输入的解进行内存统计，计算内存占用和时间的关系，这里的内存占用比较特殊，
+一个节点从开始执行就占用对应的space cost，在他的后继节点全部执行完之后才可以释放，
+在统计过程中找出全局的内存曲线的最高峰对应的是哪个节点，标记为节点T，
+
+然后从T开始寻找所有可以插入到T之前且不违反依赖约束的节点，然后将这些节点分别插入到T之前，
+然后从T的执行时刻开始，所有的节点都向后移动T由于其他节点插入导致的后移时间，记录内存变化，选择内存降低最大的结果
+给出java代码
+
+cost为0的节点不用考虑
+
+内存计算参考下面代码逻辑
+
+
+
+实现SearchSolution和List<ScheduleResult> results直接的转换，results是按照starttime排序的，SearchSolution的key是typename，从SearchSolution转换到List<ScheduleResult> results时需要考虑daggraph中边的依赖关系，边的cost以及节点的cost，也就是进行一次拓扑排序
+
+
+
+将toScheduleResults和toSearchSolution放到DAGMemoryOptimizer中，toScheduleResults同时按照DAGMemoryOptimizer的逻辑计算内存使用，返回MemoryProfile，
+修改DAGMemoryOptimizer的逻辑，找到peaknode的前驱的最晚结束时间T1，后继的最早开始时间T2，然后在SearchSolution的peaknode对应的type的list中找到第一个开始时间大于T1的点和最后一个结束时间小于T2 的点，
+然后将peaknode依次插入这些位置，对searchsolution复制后修改，然后计算内存使用，将当前解记录为内存使用最小的解，再继续迭代。
+
+
+
+对下面代码进行修改，在toScheduleResults中，需要严格根据SearchSolution的list调度，如果无法调度，则直接返回空的result，maxMemory设置为max double，修改代码
+
+
+
+
+
+
+
+
+
+
