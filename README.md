@@ -142,8 +142,11 @@ cost为0的节点不用考虑
 
 
 
-
-
+修改DAGMemoryOptimizer的逻辑，先根据已有的调度结果找到peakNode，同时转换得到searchSolution，但是不对peaknode做localsearch，
+而是再次根据searchSolution构造一个新的 List<ScheduleResult>，对构造函数toScheduleResults进行修改，在peaknode执行时，其他类型的节点
+也不能执行，也就是peaknode的执行与任何节点冲突，不管是不是同一个类型，然后不断迭代，每次都找到peaknode，然后在构造的时候禁止
+任何节点和peaknode并行，注意，每次的peaknode需要保存，上一次迭代的peaknode在下一个循环也是和其他节点冲突的，循环的结束条件是迭代次数
+达到 根据给定输入iteration。
 
 
 

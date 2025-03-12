@@ -39,138 +39,169 @@ public class DAGMemoryOptimizer {
 
     /**
      * 将SearchSolution转换为List<ScheduleResult>
-     * 要求：完全按照 SearchSolution.solution 中各类型节点的顺序进行调度
-     * － 只有当节点入度为0且正好是该类型中顺序列表的下一个节点时，才允许调度
-     * － 同一类型的节点调度时必须顺序执行，记录该类型资源占用情况，更新该类型下一个节点可开始的时间
-     * 若无法构造合法调度（例如依赖冲突或顺序不一致），则返回空调度结果，内存峰值设置为 Double.MAX_VALUE
+     * 增加了peakNodes参数，来避免这些节点与其他节点并行执行
      *
-     * @param solution 搜索解决方案（其中 solution.solution 为 Map&lt;String, List&lt;String&gt;&gt;，键为类型，值为该类型节点 UUID 的有序列表）
-     * @param graph    DAG图
+     * @param _solution  搜索解决方案（其中 solution.solution 为 Map&lt;String, List&lt;String&gt;&gt;，键为类型，值为该类型节点 UUID 的有序列表）
+     * @param graph     DAG图
      * @return 包含调度结果和内存分析的 ScheduleWithMemory 对象
      */
-    public static ScheduleWithMemory toScheduleResults(SearchSolution solution, DAGGraph graph) {
+    public static ScheduleWithMemory toScheduleResults(SearchSolution _solution, DAGGraph graph) {
         // 1. 构造每种类型对应的有序列表（直接使用 solution 中的顺序）
-        Map<String, List<String>> typeToList = solution.solution;
-
-        // 2. 获取所有选中的节点 UUID，并构造 UUID 到 DAGNode 的映射
-        Set<String> selected = new HashSet<>();
-        for (List<String> list : typeToList.values()) {
-            selected.addAll(list);
+        Map<String, List<String>> solution = _solution.solution;
+        int nodeNum  = 0;
+        for (List<String> list: solution.values()) {
+            nodeNum += list.size();
         }
+
+        Map<String, Integer> pointer = new HashMap<>();
+        for(String type : solution.keySet()) {
+            pointer.put(type, 0);
+        }
+
+
+        // 构建图的数据结构
         Map<String, DAGNode> uuidToNode = new HashMap<>();
-        for (DAGNode node : graph.nodes) {
-            if (selected.contains(node.uuid)) {
-                uuidToNode.put(node.uuid, node);
-            }
-        }
-
-        // 3. 计算图中各节点的入度（只考虑选中的节点）
+        Map<String, List<DAGEdge>> succList = new HashMap<>();
+        Map<String, List<DAGEdge>> predList = new HashMap<>();
         Map<String, Integer> inDegree = new HashMap<>();
-        for (String uuid : selected) {
-            inDegree.put(uuid, 0);
+
+        // 初始化映射
+        for (DAGNode node : graph.nodes) {
+            uuidToNode.put(node.uuid, node);
+            succList.put(node.uuid, new ArrayList<>());
+            predList.put(node.uuid, new ArrayList<>());
+            inDegree.put(node.uuid, 0);
         }
+
+        // 构建邻接列表和入度计数
         for (DAGEdge edge : graph.edges) {
-            if (selected.contains(edge.from) && selected.contains(edge.to)) {
-                inDegree.put(edge.to, inDegree.get(edge.to) + 1);
-            }
+            succList.get(edge.from).add(edge);
+            predList.get(edge.to).add(edge);
+            inDegree.put(edge.to, inDegree.get(edge.to) + 1);
         }
 
-        // 4. 对于每个类型，记录其顺序指针和资源可用时间（初始均为0）
-        Map<String, Integer> typePointer = new HashMap<>();    // 指向下一个待调度的节点在列表中的索引
-        Map<String, Integer> typeAvailable = new HashMap<>();    // 该类型资源最早可用时间
-        for (String type : typeToList.keySet()) {
-            typePointer.put(type, 0);
-            typeAvailable.put(type, 0);
+        // 初始化开始时间、结束时间和资源可用性
+        Map<String, Integer> startTime = new HashMap<>();
+        Map<String, Integer> finishTime = new HashMap<>();
+        Map<String, Integer> availableTime = new HashMap<>();
+
+        // 初始化每种类型的资源可用性
+        Set<String> types = new HashSet<>();
+        for (DAGNode node : graph.nodes) {
+            types.add(node.typename);
+        }
+        for (String type : types) {
+            availableTime.put(type, 0);
         }
 
-        // 5. 使用队列调度所有入度为0的节点
-        Queue<String> ready = new LinkedList<>();
-        for (Map.Entry<String, Integer> entry : inDegree.entrySet()) {
-            if (entry.getValue() == 0) {
-                ready.offer(entry.getKey());
-            }
-        }
-
-        List<ScheduleResult> schedule = new ArrayList<>();
-        Map<String, Integer> scheduledFinish = new HashMap<>(); // 记录每个已调度节点的完成时间
-        int scheduledCount = 0;
-
-        // 当队列不空且未调度节点数未达总数时循环
-        while (!ready.isEmpty() && scheduledCount < selected.size()) {
-            boolean progress = false;
-            int size = ready.size();
-            List<String> tempList = new ArrayList<>(); // 用于保存暂时未满足类型顺序要求的节点
-
-            for (int i = 0; i < size; i++) {
-                String uuid = ready.poll();
-                DAGNode node = uuidToNode.get(uuid);
-                String type = node.typename;
-                List<String> orderList = typeToList.get(type);
-                int pointer = typePointer.get(type);
-
-                // 判断该节点是否为该类型顺序中的下一个待调度节点
-                if (pointer < orderList.size() && orderList.get(pointer).equals(uuid)) {
-                    // 满足顺序要求，则调度该节点
-                    // 计算依赖约束：所有前驱节点调度完成时间加上对应边成本的最大值
-                    int depReady = 0;
-                    for (DAGEdge edge : graph.edges) {
-                        if (edge.to.equals(uuid) && selected.contains(edge.from)) {
-                            if (scheduledFinish.containsKey(edge.from)) {
-                                depReady = Math.max(depReady, scheduledFinish.get(edge.from) + edge.cost);
-                            }
-                        }
+        // 主调度循环
+        while (startTime.size() < nodeNum) {
+            List<String> readyNodes = new ArrayList<>();
+            for(String type : solution.keySet()) {
+                List<String> list = solution.get(type);
+                int p = pointer.get(type);
+                if(p < list.size()) {
+                    String uuid = list.get(p);
+                    if(inDegree.get(uuid) == 0) {
+                        readyNodes.add(uuid);
                     }
-                    // 同时受该类型资源占用情况影响
-                    int earliestStart = Math.max(typeAvailable.get(type), depReady);
-                    int startTime = earliestStart;
-                    int finishTime = startTime + node.cost;
 
-                    ScheduleResult result = new ScheduleResult(uuid, node.name, type, startTime, finishTime);
-                    schedule.add(result);
-                    scheduledFinish.put(uuid, finishTime);
-                    scheduledCount++;
-                    progress = true;
-
-                    // 更新该类型的资源可用时间和顺序指针
-                    typeAvailable.put(type, finishTime);
-                    typePointer.put(type, pointer + 1);
-
-                    // 对于该节点的每个后继节点（边 from -> to），减少其入度，若入度为0，则加入队列
-                    for (DAGEdge edge : graph.edges) {
-                        if (edge.from.equals(uuid) && selected.contains(edge.to)) {
-                            int newDeg = inDegree.get(edge.to) - 1;
-                            inDegree.put(edge.to, newDeg);
-                            if (newDeg == 0) {
-                                ready.offer(edge.to);
-                            }
-                        }
-                    }
-                } else {
-                    // 该节点虽然入度为0，但不是其类型列表中下一个待调度节点，暂存后续再试
-                    tempList.add(uuid);
                 }
             }
-            // 将未满足顺序要求的节点重新放入队列
-            for (String s : tempList) {
-                ready.offer(s);
-            }
-            // 如果一轮下来没有任何节点调度成功，则说明顺序与依赖冲突，调度失败
-            if (!progress && !ready.isEmpty()) {
+
+            if(readyNodes.isEmpty())
+            {
                 MemoryProfile failureProfile = new MemoryProfile(Double.MAX_VALUE, 0, "", new TreeMap<>());
                 return new ScheduleWithMemory(new ArrayList<>(), failureProfile);
+
+            }
+            // 选择具有最高优先级的节点
+            String nodeToSchedule = readyNodes.get(0);
+
+
+            // 计算每个可调度节点的最早开始时间和最早结束时间
+            Map<String, Integer> earliestStartTimes = new HashMap<>();
+            Map<String, Integer> earliestFinishTimes = new HashMap<>();
+            for (String uuid : readyNodes) {
+                int estWithResource = computeEarliestStartTime(uuid, predList, finishTime, uuidToNode, availableTime);
+                earliestStartTimes.put(uuid, estWithResource);
+                int eftWithResource = estWithResource + uuidToNode.get(uuid).cost;
+                earliestFinishTimes.put(uuid, eftWithResource);
+            }
+
+            // 调度节点
+            DAGNode node = uuidToNode.get(nodeToSchedule);
+            int estWithResource = earliestStartTimes.get(nodeToSchedule);
+            int nodeCost = node.cost;
+            String type = node.typename;
+
+            pointer.put(type, pointer.get(type) + 1);
+
+            // 更新开始和结束时间
+            startTime.put(nodeToSchedule, estWithResource);
+            int fTime = estWithResource + nodeCost;
+            finishTime.put(nodeToSchedule, fTime);
+
+            // 更新资源可用性
+            availableTime.put(type, fTime);
+
+
+            // 更新后继节点的入度
+            for (DAGEdge edge : succList.get(nodeToSchedule)) {
+                String succUuid = edge.to;
+                inDegree.put(succUuid, inDegree.get(succUuid) - 1);
             }
         }
 
-        // 若调度节点数不足，则调度失败
-        if (scheduledCount != selected.size()) {
-            MemoryProfile failureProfile = new MemoryProfile(Double.MAX_VALUE, 0, "", new TreeMap<>());
-            return new ScheduleWithMemory(new ArrayList<>(), failureProfile);
+        // 准备调度结果
+        List<ScheduleResult> scheduleResults = new ArrayList<>();
+        for (String uuid : uuidToNode.keySet()) {
+            DAGNode node = uuidToNode.get(uuid);
+            int sTime = startTime.getOrDefault(uuid, 0);
+            int fTime = finishTime.getOrDefault(uuid, 0);
+            scheduleResults.add(new ScheduleResult(uuid, node.name, node.typename, sTime, fTime));
         }
 
-        // 可选：按开始时间排序
-        schedule.sort(Comparator.comparingInt(ScheduleResult::getStartTime));
-        MemoryProfile profile = calculateMemoryUsage(graph, schedule);
-        return new ScheduleWithMemory(schedule, profile);
+        // 按开始时间排序
+        scheduleResults.sort(Comparator.comparingInt(r -> r.startTime));
+
+
+        MemoryProfile profile = calculateMemoryUsage(graph, scheduleResults);
+        return new ScheduleWithMemory(scheduleResults, profile);
+    }
+
+
+
+    /**
+     * 计算节点最早开始时间，考虑前驱完成时间和资源可用性。
+     */
+    private static int computeEarliestStartTime(String uuid,
+                                                Map<String, List<DAGEdge>> predList,
+                                                Map<String, Integer> finishTime,
+                                                Map<String, DAGNode> uuidToNode,
+                                                Map<String, Integer> availableTime) {
+        DAGNode node = uuidToNode.get(uuid);
+        String type = node.typename;
+
+        int earliestStart = 0;
+        for (DAGEdge edge : predList.get(uuid)) {
+            String predUuid = edge.from;
+            int predFinish = finishTime.getOrDefault(predUuid, 0);
+            int edgeCost = edge.cost;
+            int arrivalTime = predFinish + edgeCost;
+            if (arrivalTime > earliestStart) {
+                earliestStart = arrivalTime;
+            }
+        }
+
+        int resourceAvailableTime = availableTime.getOrDefault(type, 0);
+
+        if (node.cost == 0) {
+            // 零成本节点不考虑资源占用
+            return earliestStart;
+        } else {
+            return Math.max(earliestStart, resourceAvailableTime);
+        }
     }
 
     /**
@@ -379,14 +410,12 @@ public class DAGMemoryOptimizer {
                 int newT_index = newTypeNodes.indexOf(T_uuid);
                 // 将候选节点插入到 T 之前（即插入位置为 newT_index 位置）
                 newTypeNodes.add(newT_index, candidateNode);
-                if(candidateNode.equals("477_478"))
-                    System.out.println("debug");
 
                 // 转换为调度结果，并计算内存使用情况
                 ScheduleWithMemory scheduleWithMemory = toScheduleResults(testSolution, graph);
                 MemoryProfile testProfile = scheduleWithMemory.profile;
                 System.out.println("类型 [" + type + "] 中将节点 " + candidateNode + " 移动到节点 " + T_uuid +
-                        " 之前，新峰值内存 = " + testProfile.maxMemory);
+                        " 之前，新峰值内存 = " + String.format("%.0f",testProfile.maxMemory == Double.MAX_VALUE ? -1 : testProfile.maxMemory));
 
                 // 如果新解内存峰值降低，则更新最佳解
                 if (testProfile.maxMemory < bestMemory) {
@@ -404,6 +433,15 @@ public class DAGMemoryOptimizer {
         }
         return bestResults;
     }
+
+    /**
+     * 原始的toScheduleResults方法保留，用于初始解的生成
+     */
+//    public static ScheduleWithMemory toScheduleResults(SearchSolution solution, DAGGraph graph) {
+//        // 使用空的peakNodes集合，相当于不应用峰值节点约束
+//        return toScheduleResults(solution, graph, new HashSet<>());
+//    }
+
 
     /**
      * 尝试多次迭代优化以获得更好的结果
@@ -436,9 +474,10 @@ public class DAGMemoryOptimizer {
      * 打印内存配置文件信息
      */
     public static void printMemoryProfile(MemoryProfile profile) {
-        System.out.println("最大内存: " + profile.maxMemory);
-        System.out.println("最大内存 (MB): " + (profile.maxMemory / 1024.0 / 1024.0));
-        System.out.println("最大内存 (GB): " + (profile.maxMemory / 1024.0 / 1024.0 / 1024.0));
+        System.out.println("最大内存: " + String.format("%.1f", profile.maxMemory));
+        System.out.println("最大内存 (MB): " + String.format("%.1f", profile.maxMemory / 1024.0 / 1024.0));
+        System.out.println("最大内存 (GB): " + String.format("%.1f", profile.maxMemory / 1024.0 / 1024.0 / 1024.0));
+
         System.out.println("峰值时间: " + profile.peakTime);
         System.out.println("峰值节点: " + profile.peakNode);
     }

@@ -44,15 +44,15 @@ public class Main {
 //        String path = "antopt_ret/gantt_before_ReorderPassAntOPTDataAnalyseN100R0.4";
 //        String path = "gantt_before_ReorderPassWithRandomN200R0";
 //        String path = "tp8_dp2_space_gantt_before_SyncTensorsGraph.33239_spmd";
-        String path = "gantt_before_SyncTensorsGraph.33142_spmd";
+//        String path = "gantt_before_SyncTensorsGraph.33142_spmd";
 //        String path = "gantt_before_SyncTensorsGraph.56010_spmd";
-        System.out.println(solve("data/" + path + ".json"));
+//        System.out.println(solve("data/" + path + ".json"));
 
 
-
-//    / /        solveMultiParam();
-//    / /        solveAndOpt();
+//           solveMultiParam();
+          solveAndOpt();
     }
+
     public static void solveMultiParam() {
 //        String path = "demo";
 //        String path = "random_data";
@@ -116,9 +116,10 @@ public class Main {
         System.out.println("scheduleDAG Execution time: " + durationInMilliseconds + " s");
 
         int totalExecutionTime = results.stream().mapToInt(r -> r.finishTime).max().orElse(0);
+        System.out.println("makesapn: " + totalExecutionTime);
         System.out.println("output node size: " + results.size());
 //                ResultCheck.check(results);
-        String outputPath = path.replace(".json", "_output.json");
+        String outputPath = path.replace(".json", "_" + totalExecutionTime + "_output.json");
         JsonSaver.saveResult(results, outputPath, graph);
         return outputPath;
     }
@@ -126,7 +127,7 @@ public class Main {
     public static void solveAndOpt() {
         String path = "antopt_ret/gantt_before_ReorderPassAntOPTDataAnalyseN100R0.4";
 
-        int iterations = 1; // Default to 5 iterations
+        int iterations = 5; // Default to 5 iterations
         try {
             // 第一步：生成初始解
             System.out.println("正在生成初始解...");
@@ -161,6 +162,7 @@ public class Main {
             // 通过多次迭代优化内存使用
             System.out.println("\n正在使用SearchSolution优化内存使用，最多 " + iterations + " 次迭代...");
             List<ScheduleResult> optimizedResults = DAGMemoryOptimizer.iterativeOptimize(graph, results, iterations);
+//            List<ScheduleResult> optimizedResults = DAGMemoryOptimizer.iterativeOptimizeWithPeakNodeConstraint(graph, results, iterations);
 
 
             // 计算优化后的内存配置文件
