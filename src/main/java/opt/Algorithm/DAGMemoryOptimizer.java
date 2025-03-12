@@ -1,6 +1,10 @@
 package opt.Algorithm;
 
 import opt.Common.*;
+
+import java.io.BufferedWriter;
+import java.io.FileWriter;
+import java.io.IOException;
 import java.util.*;
 
 /**
@@ -14,9 +18,9 @@ public class DAGMemoryOptimizer {
         public double maxMemory; // 修改为double类型
         public int peakTime;
         public String peakNode;
-        public Map<Integer, Integer> memoryOverTime;
+        public Map<Integer, Double> memoryOverTime;
 
-        public MemoryProfile(double maxMemory, int peakTime, String peakNode, Map<Integer, Integer> memoryOverTime) {
+        public MemoryProfile(double maxMemory, int peakTime, String peakNode, Map<Integer, Double> memoryOverTime) {
             this.maxMemory = maxMemory;
             this.peakTime = peakTime;
             this.peakNode = peakNode;
@@ -41,20 +45,20 @@ public class DAGMemoryOptimizer {
      * 将SearchSolution转换为List<ScheduleResult>
      * 增加了peakNodes参数，来避免这些节点与其他节点并行执行
      *
-     * @param _solution  搜索解决方案（其中 solution.solution 为 Map&lt;String, List&lt;String&gt;&gt;，键为类型，值为该类型节点 UUID 的有序列表）
+     * @param _solution 搜索解决方案（其中 solution.solution 为 Map&lt;String, List&lt;String&gt;&gt;，键为类型，值为该类型节点 UUID 的有序列表）
      * @param graph     DAG图
      * @return 包含调度结果和内存分析的 ScheduleWithMemory 对象
      */
     public static ScheduleWithMemory toScheduleResults(SearchSolution _solution, DAGGraph graph) {
         // 1. 构造每种类型对应的有序列表（直接使用 solution 中的顺序）
         Map<String, List<String>> solution = _solution.solution;
-        int nodeNum  = 0;
-        for (List<String> list: solution.values()) {
+        int nodeNum = 0;
+        for (List<String> list : solution.values()) {
             nodeNum += list.size();
         }
 
         Map<String, Integer> pointer = new HashMap<>();
-        for(String type : solution.keySet()) {
+        for (String type : solution.keySet()) {
             pointer.put(type, 0);
         }
 
@@ -97,20 +101,19 @@ public class DAGMemoryOptimizer {
         // 主调度循环
         while (startTime.size() < nodeNum) {
             List<String> readyNodes = new ArrayList<>();
-            for(String type : solution.keySet()) {
+            for (String type : solution.keySet()) {
                 List<String> list = solution.get(type);
                 int p = pointer.get(type);
-                if(p < list.size()) {
+                if (p < list.size()) {
                     String uuid = list.get(p);
-                    if(inDegree.get(uuid) == 0) {
+                    if (inDegree.get(uuid) == 0) {
                         readyNodes.add(uuid);
                     }
 
                 }
             }
 
-            if(readyNodes.isEmpty())
-            {
+            if (readyNodes.isEmpty()) {
                 MemoryProfile failureProfile = new MemoryProfile(Double.MAX_VALUE, 0, "", new TreeMap<>());
                 return new ScheduleWithMemory(new ArrayList<>(), failureProfile);
 
@@ -157,8 +160,8 @@ public class DAGMemoryOptimizer {
         List<ScheduleResult> scheduleResults = new ArrayList<>();
         for (String uuid : uuidToNode.keySet()) {
             DAGNode node = uuidToNode.get(uuid);
-            int sTime = startTime.getOrDefault(uuid, 0);
-            int fTime = finishTime.getOrDefault(uuid, 0);
+            int sTime = startTime.get(uuid);
+            int fTime = finishTime.get(uuid);
             scheduleResults.add(new ScheduleResult(uuid, node.name, node.typename, sTime, fTime));
         }
 
@@ -169,7 +172,6 @@ public class DAGMemoryOptimizer {
         MemoryProfile profile = calculateMemoryUsage(graph, scheduleResults);
         return new ScheduleWithMemory(scheduleResults, profile);
     }
-
 
 
     /**
@@ -186,7 +188,7 @@ public class DAGMemoryOptimizer {
         int earliestStart = 0;
         for (DAGEdge edge : predList.get(uuid)) {
             String predUuid = edge.from;
-            int predFinish = finishTime.getOrDefault(predUuid, 0);
+            int predFinish = finishTime.get(predUuid);
             int edgeCost = edge.cost;
             int arrivalTime = predFinish + edgeCost;
             if (arrivalTime > earliestStart) {
@@ -194,7 +196,7 @@ public class DAGMemoryOptimizer {
             }
         }
 
-        int resourceAvailableTime = availableTime.getOrDefault(type, 0);
+        int resourceAvailableTime = availableTime.get(type);
 
         if (node.cost == 0) {
             // 零成本节点不考虑资源占用
@@ -227,82 +229,112 @@ public class DAGMemoryOptimizer {
         return solution;
     }
 
+
+    public static void saveMapToTxt(Map<Integer, Double> map, String filePath) {
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(filePath))) {
+            // 写入标题行（可选）
+            writer.write("Time,Memory\n");
+
+            // 遍历Map并写入每一行
+            for (Map.Entry<Integer, Double> entry : map.entrySet()) {
+                writer.write(entry.getKey() + "," + entry.getValue() + "\n");
+            }
+
+            System.out.println("数据已成功保存到 " + filePath);
+        } catch (IOException e) {
+            System.err.println("保存数据时出错: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
     /**
      * 根据调度计算内存使用情况
      */
+    /**
+     * 根据调度计算内存使用情况（基于Python逻辑重写）
+     */
     public static MemoryProfile calculateMemoryUsage(DAGGraph graph, List<ScheduleResult> results) {
-        // 快速查找的映射
+        // 创建节点映射以便快速查找
         Map<String, DAGNode> nodeMap = new HashMap<>();
         for (DAGNode node : graph.nodes) {
             nodeMap.put(node.uuid, node);
         }
 
-        // 构建依赖图
-        Map<String, List<String>> dependents = new HashMap<>();  // 节点到其依赖者的映射
-        Map<String, List<String>> dependencies = new HashMap<>(); // 节点到其依赖项的映射
+        // 与Python版本对应的数据结构
+        Map<String, Integer> uuidToDuration = new HashMap<>();
+        Map<String, Double> uuidToSpacecost = new HashMap<>();
+        Map<String, Integer> outDegree = new HashMap<>();
+        Map<String, List<String>> preNodes = new HashMap<>();
 
         // 初始化映射
-        for (String nodeUuid : nodeMap.keySet()) {
-            dependents.put(nodeUuid, new ArrayList<>());
-            dependencies.put(nodeUuid, new ArrayList<>());
+        for (DAGNode node : graph.nodes) {
+            uuidToDuration.put(node.uuid, node.cost);
+            uuidToSpacecost.put(node.uuid, node.demand); // demand对应Python的space_cost
+            outDegree.put(node.uuid, 0);
+            preNodes.put(node.uuid, new ArrayList<>());
         }
 
-        // 填充依赖映射
+        // 计算出度和前驱节点
         for (DAGEdge edge : graph.edges) {
-            dependents.get(edge.from).add(edge.to);
-            dependencies.get(edge.to).add(edge.from);
+            outDegree.put(edge.from, outDegree.get(edge.from) + 1);
+            preNodes.get(edge.to).add(edge.from);
         }
 
-        // 跟踪执行时间
+        // 跟踪执行时间点
         int maxTime = 0;
         Map<Integer, List<String>> startTimeMap = new HashMap<>();
         Map<Integer, List<String>> endTimeMap = new HashMap<>();
 
         for (ScheduleResult result : results) {
-            startTimeMap.computeIfAbsent(result.getStartTime(), k -> new ArrayList<>()).add(result.getUuid());
-            endTimeMap.computeIfAbsent(result.getFinishTime(), k -> new ArrayList<>()).add(result.getUuid());
-            maxTime = Math.max(maxTime, result.getFinishTime());
+            int startTime = result.getStartTime();
+            int endTime = result.getFinishTime();
+            String uuid = result.getUuid();
+
+            maxTime = Math.max(maxTime, endTime);
+
+            startTimeMap.computeIfAbsent(startTime, k -> new ArrayList<>()).add(uuid);
+            endTimeMap.computeIfAbsent(endTime, k -> new ArrayList<>()).add(uuid);
         }
 
         // 计算随时间变化的内存使用情况
-        Map<Integer, Integer> memoryOverTime = new TreeMap<>();
-        int currentMemory = 0;
+        Map<Integer, Double> memoryOverTime = new TreeMap<>();
+        double currentMemory = 0;
         double maxMemory = 0;
         int peakTime = 0;
         String peakNode = "";
-
-        // 跟踪活动节点及其剩余依赖者
-        Map<String, Integer> remainingDependents = new HashMap<>();
-        for (String nodeUuid : nodeMap.keySet()) {
-            remainingDependents.put(nodeUuid, dependents.get(nodeUuid).size());
-        }
-
+        boolean debug = false;
         // 模拟执行
         for (int time = 0; time <= maxTime; time++) {
-            // 在此时间开始的节点
+            // 节点开始时：分配内存
             if (startTimeMap.containsKey(time)) {
                 for (String uuid : startTimeMap.get(time)) {
-                    if (nodeMap.containsKey(uuid) && nodeMap.get(uuid).cost != 0) {
-                        currentMemory += nodeMap.get(uuid).demand;
+                    if (uuidToDuration.get(uuid) != 0) {
+                        currentMemory += uuidToSpacecost.get(uuid);
+                        if (debug) {
+                            System.out.println(String.format("Time %d: Node %s starts, current usage: %f",
+                                    time, uuid, currentMemory));
+                        }
                     }
                 }
             }
 
-            // 在此时间结束的节点
+            // 节点结束时：调整出度并可能释放内存
             if (endTimeMap.containsKey(time)) {
                 for (String uuid : endTimeMap.get(time)) {
-                    // 减少依赖项的剩余依赖者
-                    if (dependencies.containsKey(uuid)) {
-                        for (String dep : dependencies.get(uuid)) {
-                            if (remainingDependents.containsKey(dep)) {
-                                remainingDependents.put(dep, remainingDependents.get(dep) - 1);
-                                // 如果没有更多依赖者，释放内存
-                                if (remainingDependents.get(dep) == 0 &&
-                                        nodeMap.containsKey(dep) &&
-                                        nodeMap.get(dep).cost != 0) {
-                                    currentMemory -= nodeMap.get(dep).demand;
-                                }
-                            }
+                    if (debug) {
+                        System.out.println(String.format("Time %d: Node %s ends.", time, uuid));
+                    }
+
+                    // 减少前驱节点的出度
+                    for (String preNode : preNodes.get(uuid)) {
+                        outDegree.put(preNode, outDegree.get(preNode) - 1);
+
+                        // 如果前驱节点出度为0且duration不为0，释放内存
+                        if (outDegree.get(preNode) == 0 && uuidToDuration.get(preNode) != 0) {
+                            double memToRelease = uuidToSpacecost.get(preNode);
+                            currentMemory -= memToRelease;
+                            System.out.println("Time " + time + ": Predecessor " + preNode + " becomes free, releasing resources, current usage: " + currentMemory);
+
                         }
                     }
                 }
@@ -310,14 +342,15 @@ public class DAGMemoryOptimizer {
 
             memoryOverTime.put(time, currentMemory);
 
-            // 跟踪峰值内存使用
+            // 记录峰值内存使用
             if (currentMemory > maxMemory) {
                 maxMemory = currentMemory;
                 peakTime = time;
-                // 从在此时间开始的节点中选择第一个作为参考
-                if (startTimeMap.containsKey(time)) {
+
+                // 从此时间开始的节点中选择一个作为峰值节点
+                if (startTimeMap.containsKey(time) && !startTimeMap.get(time).isEmpty()) {
                     for (String uuid : startTimeMap.get(time)) {
-                        if (nodeMap.containsKey(uuid) && nodeMap.get(uuid).cost != 0) {
+                        if (uuidToDuration.get(uuid) != 0) {
                             peakNode = uuid;
                             break;
                         }
@@ -325,6 +358,7 @@ public class DAGMemoryOptimizer {
                 }
             }
         }
+//        saveMapToTxt(memoryOverTime, "memoryData.txt");
 
         return new MemoryProfile(maxMemory, peakTime, peakNode, memoryOverTime);
     }
@@ -337,8 +371,8 @@ public class DAGMemoryOptimizer {
      * 3. 对于该类型，计算候选范围[minPosition, maxPosition]，并依次尝试将该范围内的每个候选节点（一次只移动一个）从原位置移除后插入到 T 之前，构造新的解。
      * 4. 对所有不同类型构造的解中，选择内存峰值更低的最佳解。
      *
-     * @param graph DAG图
-     * @param results 当前调度结果
+     * @param graph           DAG图
+     * @param results         当前调度结果
      * @param localSearchSize 局部搜索范围大小
      * @return 优化后的调度结果
      */
@@ -415,7 +449,7 @@ public class DAGMemoryOptimizer {
                 ScheduleWithMemory scheduleWithMemory = toScheduleResults(testSolution, graph);
                 MemoryProfile testProfile = scheduleWithMemory.profile;
                 System.out.println("类型 [" + type + "] 中将节点 " + candidateNode + " 移动到节点 " + T_uuid +
-                        " 之前，新峰值内存 = " + String.format("%.0f",testProfile.maxMemory == Double.MAX_VALUE ? -1 : testProfile.maxMemory));
+                        " 之前，新峰值内存 = " + String.format("%.0f", testProfile.maxMemory == Double.MAX_VALUE ? -1 : testProfile.maxMemory));
 
                 // 如果新解内存峰值降低，则更新最佳解
                 if (testProfile.maxMemory < bestMemory) {

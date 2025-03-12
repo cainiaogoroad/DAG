@@ -126,12 +126,23 @@ public class Main {
 
     public static void solveAndOpt() {
         String path = "antopt_ret/gantt_before_ReorderPassAntOPTDataAnalyseN100R0.4";
+//        String path = "tp8_dp2_space_gantt_before_SyncTensorsGraph.33239_spmd";
+
 
         int iterations = 5; // Default to 5 iterations
         try {
             // 第一步：生成初始解
             System.out.println("正在生成初始解...");
             DAGGraph graph = DAGGraphReader.readGraphFromJSON("data/" + path + ".json");
+
+            for(int i = 0; i < graph.nodes.size(); i++) {
+                if(graph.nodes.get(i).uuid.equals("470802"))
+                {
+                    System.out.println("debug");
+                }
+            }
+
+
             if (Parameter.DEBUG)
                 graph.printLongestPathDistribution();
             CommunicationEdgePreprocessing.createCommunicationNodes(graph);
@@ -151,9 +162,11 @@ public class Main {
                     "\t priorityType: " + Parameter.priorityType);
             System.out.println("输出节点数量: " + results.size());
             String outputPath = "output/" + path + "_" + totalExecutionTime + "_output.json";
-            JsonSaver.saveResult(results, outputPath, graph);
+            List<ScheduleResult> _results = JsonSaver.saveResult(results, outputPath, graph);
 
             // 计算初始内存配置文件
+//            graph = DAGGraphReader.readGraphFromJSON("data/" + path + ".json");
+
             System.out.println("初始调度内存配置文件:");
             DAGMemoryOptimizer.MemoryProfile initialProfile = DAGMemoryOptimizer.calculateMemoryUsage(graph, results);
             DAGMemoryOptimizer.printMemoryProfile(initialProfile);

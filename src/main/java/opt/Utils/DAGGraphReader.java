@@ -33,7 +33,7 @@ public class DAGGraphReader {
                 String typename = node.getString("typename");
                 String name = node.getString("name");
                 int cost = node.getIntValue("cost");
-                int demand = node.containsKey("space_cost") ? node.getIntValue("space_cost") : 1;
+                double demand = node.containsKey("space_cost") ? node.getDoubleValue("space_cost") : 1;
                 graph.addNode(new DAGNode(uuid, typename, name, cost, demand));
             }
 
