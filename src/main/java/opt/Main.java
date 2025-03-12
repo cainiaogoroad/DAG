@@ -46,13 +46,13 @@ public class Main {
 //        String path = "tp8_dp2_space_gantt_before_SyncTensorsGraph.33239_spmd";
 //        String path = "gantt_before_SyncTensorsGraph.33142_spmd";
 //        String path = "gantt_before_SyncTensorsGraph.56010_spmd";
-//        String path = "mem_gantt_before_SyncTensorsGraph.33240_spmd";
+        String path = "mem_gantt_before_SyncTensorsGraph.33240_spmd";
 
-//        System.out.println(solve("data/" + path + ".json"));
+        System.out.println(solve("data/" + path + ".json"));
 
 
 //           solveMultiParam();
-          solveAndOpt();
+//          solveAndOpt();
     }
 
     public static void solveMultiParam() {
@@ -127,11 +127,11 @@ public class Main {
     }
 
     public static void solveAndOpt() {
-        String path = "antopt_ret/gantt_before_ReorderPassAntOPTDataAnalyseN100R0.4";
-//        String path = "tp8_dp2_space_gantt_before_SyncTensorsGraph.33239_spmd";
+//        String path = "antopt_ret/gantt_before_ReorderPassAntOPTDataAnalyseN100R0.4";
+        String path = "tp8_dp2_space_gantt_before_SyncTensorsGraph.33239_spmd";
 
 
-        int iterations = 5; // Default to 5 iterations
+        int iterations = 0; // Default to 5 iterations
         try {
             // 第一步：生成初始解
             System.out.println("正在生成初始解...");

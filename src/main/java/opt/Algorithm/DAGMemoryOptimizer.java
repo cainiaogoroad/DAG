@@ -475,7 +475,7 @@ public class DAGMemoryOptimizer {
     public static List<ScheduleResult> iterativeOptimize(DAGGraph graph, List<ScheduleResult> results, int maxIterations) {
         List<ScheduleResult> currentBest = results;
         MemoryProfile initialProfile = calculateMemoryUsage(graph, currentBest);
-        int initialPeakMemory = (int) initialProfile.maxMemory;
+        double initialPeakMemory = initialProfile.maxMemory;
         System.out.println("开始迭代优化。初始峰值内存: " + initialPeakMemory);
         for (int i = 0; i < maxIterations; i++) {
             List<ScheduleResult> optimized = optimizeMemoryUsage(graph, currentBest, Parameter.localSearchSize);
