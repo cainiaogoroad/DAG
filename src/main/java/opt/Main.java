@@ -46,6 +46,8 @@ public class Main {
 //        String path = "tp8_dp2_space_gantt_before_SyncTensorsGraph.33239_spmd";
 //        String path = "gantt_before_SyncTensorsGraph.33142_spmd";
 //        String path = "gantt_before_SyncTensorsGraph.56010_spmd";
+//        String path = "mem_gantt_before_SyncTensorsGraph.33240_spmd";
+
 //        System.out.println(solve("data/" + path + ".json"));
 
 
@@ -119,7 +121,7 @@ public class Main {
         System.out.println("makesapn: " + totalExecutionTime);
         System.out.println("output node size: " + results.size());
 //                ResultCheck.check(results);
-        String outputPath = path.replace(".json", "_" + totalExecutionTime + "_output.json");
+        String outputPath = path.replace(".json", "_" + totalExecutionTime + "_output.json").replace("data", "output");
         JsonSaver.saveResult(results, outputPath, graph);
         return outputPath;
     }
@@ -134,14 +136,6 @@ public class Main {
             // 第一步：生成初始解
             System.out.println("正在生成初始解...");
             DAGGraph graph = DAGGraphReader.readGraphFromJSON("data/" + path + ".json");
-
-            for(int i = 0; i < graph.nodes.size(); i++) {
-                if(graph.nodes.get(i).uuid.equals("470802"))
-                {
-                    System.out.println("debug");
-                }
-            }
-
 
             if (Parameter.DEBUG)
                 graph.printLongestPathDistribution();
@@ -183,12 +177,6 @@ public class Main {
             DAGMemoryOptimizer.MemoryProfile optimizedProfile = DAGMemoryOptimizer.calculateMemoryUsage(graph, optimizedResults);
             DAGMemoryOptimizer.printMemoryProfile(optimizedProfile);
 
-            // 使用JsonSaver将优化后的调度写入文件
-            String optimizedOutputPath = outputPath.replace(".json", "_optimized.json");
-            JsonSaver.saveResult(optimizedResults, optimizedOutputPath, graph);
-
-            System.out.println("\n优化后的调度已写入: " + optimizedOutputPath);
-
             // 内存节省
             double savings = initialProfile.maxMemory - optimizedProfile.maxMemory;
             double percentSavings = (savings / initialProfile.maxMemory) * 100;
@@ -203,6 +191,15 @@ public class Main {
             System.out.println("优化后makespan: " + optimizedMakespan);
             System.out.println("Makespan增加: " + makespanIncrease + " (" +
                     String.format("%.2f", percentIncrease) + "%)");
+
+
+            // 使用JsonSaver将优化后的调度写入文件
+            String optimizedOutputPath = "output/" + path + "_" + optimizedMakespan + "_opt_output.json";
+
+            JsonSaver.saveResult(optimizedResults, optimizedOutputPath, graph);
+
+            System.out.println("\n优化后的调度已写入: " + optimizedOutputPath);
+
 
         } catch (Exception e) {
             System.err.println("执行过程中发生错误: " + e.getMessage());

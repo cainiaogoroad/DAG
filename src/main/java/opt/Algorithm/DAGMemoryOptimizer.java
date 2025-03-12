@@ -302,7 +302,6 @@ public class DAGMemoryOptimizer {
         double maxMemory = 0;
         int peakTime = 0;
         String peakNode = "";
-        boolean debug = false;
         // 模拟执行
         for (int time = 0; time <= maxTime; time++) {
             // 节点开始时：分配内存
@@ -310,10 +309,7 @@ public class DAGMemoryOptimizer {
                 for (String uuid : startTimeMap.get(time)) {
                     if (uuidToDuration.get(uuid) != 0) {
                         currentMemory += uuidToSpacecost.get(uuid);
-                        if (debug) {
-                            System.out.println(String.format("Time %d: Node %s starts, current usage: %f",
-                                    time, uuid, currentMemory));
-                        }
+
                     }
                 }
             }
@@ -321,9 +317,6 @@ public class DAGMemoryOptimizer {
             // 节点结束时：调整出度并可能释放内存
             if (endTimeMap.containsKey(time)) {
                 for (String uuid : endTimeMap.get(time)) {
-                    if (debug) {
-                        System.out.println(String.format("Time %d: Node %s ends.", time, uuid));
-                    }
 
                     // 减少前驱节点的出度
                     for (String preNode : preNodes.get(uuid)) {
@@ -333,7 +326,6 @@ public class DAGMemoryOptimizer {
                         if (outDegree.get(preNode) == 0 && uuidToDuration.get(preNode) != 0) {
                             double memToRelease = uuidToSpacecost.get(preNode);
                             currentMemory -= memToRelease;
-                            System.out.println("Time " + time + ": Predecessor " + preNode + " becomes free, releasing resources, current usage: " + currentMemory);
 
                         }
                     }
