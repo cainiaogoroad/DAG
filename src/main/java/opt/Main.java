@@ -95,7 +95,7 @@ public class Main {
     }
 
 
-    public static String solve(String path) {
+    public static double solve(String path) {
 //        Parameter.DEBUG = true;
         DAGGraph graph = DAGGraphReader.readGraphFromJSON(path);
         if (Parameter.DEBUG)
@@ -123,7 +123,7 @@ public class Main {
 //                ResultCheck.check(results);
         String outputPath = path.replace(".json", "_" + totalExecutionTime + "_output.json").replace("data", "output");
         JsonSaver.saveResult(results, outputPath, graph);
-        return outputPath;
+        return totalExecutionTime;
     }
 
     public static void solveAndOpt() {

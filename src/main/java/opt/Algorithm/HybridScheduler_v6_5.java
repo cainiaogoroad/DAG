@@ -277,10 +277,6 @@ public class HybridScheduler_v6_5 {
             }
         }
 
-        // 如果没有可调度的非零成本节点，提前返回一个合理的值
-        if (!hasSchedulableNodes) {
-            return 1.0; // 返回一个中等值，而不是极端值
-        }
 
         // 计算补全后的makespan
         int finalMakespan = 0;
@@ -367,6 +363,7 @@ public class HybridScheduler_v6_5 {
                 }
             }
 
+
             if (bestNode != null) {
                 DAGNode node = uuidToNode.get(bestNode);
                 int start = estMap.get(bestNode);
@@ -395,18 +392,10 @@ public class HybridScheduler_v6_5 {
             }
         }
 
-        // 如果没有调度任何有成本的节点，直接返回一个合理的值
-        if (totalCostOfScheduledNodes == 0) {
-            return 0.5; // 返回一个中等优先级值
-        }
-
-        // 如果已经达到最大迭代次数但没有取得进展，可能是遇到了死锁
-        if (iterationCount >= maxIterations && nodesScheduled == 0) {
-            return 2.0; // 给予一个较低的优先级
-        }
 
 
         // 计算效率比率
+//        return finalMakespan;
         return (double) (finalMakespan - initialMakespan) / (totalCostOfScheduledNodes + currentNodeCost);
     }
 
