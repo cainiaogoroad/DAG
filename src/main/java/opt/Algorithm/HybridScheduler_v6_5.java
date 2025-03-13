@@ -7,11 +7,6 @@ import java.util.concurrent.*;
 
 public class HybridScheduler_v6_5 {
 
-    // 线程池可考虑只初始化一次，在类中作为静态成员等，这里只是示例
-    private static final ExecutorService executor = Executors.newFixedThreadPool(
-            Runtime.getRuntime().availableProcessors()
-    );
-
     public static List<ScheduleResult> scheduleDAG(DAGGraph graph) {
         // 1) 计算上行等级
         Map<String, Double> upwardRanks = computeUpwardRanks(graph);
@@ -125,11 +120,11 @@ public class HybridScheduler_v6_5 {
             readyNodes.sort((a, b) -> Double.compare(basePriorities.get(b), basePriorities.get(a)));
             List<String> candidateNodes = readyNodes.subList(0, Math.min(topK, readyNodes.size()));
 
-            // (D) 并行模拟
-            // 先准备一批任务
-            List<Callable<CandidateResult>> tasks = new ArrayList<>();
+            // (D) 使用CompletableFuture进行并行模拟
+            List<CompletableFuture<CandidateResult>> futures = new ArrayList<>();
+
             for (String candidate : candidateNodes) {
-                tasks.add(() -> {
+                CompletableFuture<CandidateResult> future = CompletableFuture.supplyAsync(() -> {
                     // === 拷贝当前状态 ===
                     Map<String, Integer> copyStartTime = new HashMap<>(startTime);
                     Map<String, Integer> copyFinishTime = new HashMap<>(finishTime);
@@ -159,7 +154,6 @@ public class HybridScheduler_v6_5 {
                         }
                     }
 
-
                     // 然后用贪心模拟调度剩余节点
                     double efficiencyRatio = simulateGreedySchedule(
                             copyUnscheduled,
@@ -177,23 +171,31 @@ public class HybridScheduler_v6_5 {
 
                     return new CandidateResult(candidate, efficiencyRatio);
                 });
+
+                futures.add(future);
             }
 
             String bestNode = null;
             double bestRatio = Double.MAX_VALUE;
 
             try {
-                // 并行执行所有任务
-                List<Future<CandidateResult>> futures = executor.invokeAll(tasks);
+                // 等待所有CompletableFuture完成
+                CompletableFuture<Void> allFutures = CompletableFuture.allOf(
+                        futures.toArray(new CompletableFuture[0])
+                );
 
-                // 汇总结果，选最优
-                for (Future<CandidateResult> f : futures) {
-                    CandidateResult res = f.get(); // 等待任务完成
+                // 获取所有结果
+                allFutures.join(); // 等待所有任务完成
+
+                // 处理结果
+                for (CompletableFuture<CandidateResult> future : futures) {
+                    CandidateResult res = future.get(); // 不会阻塞，因为已经使用join等待所有任务完成
                     if (res.efficiencyRatio < bestRatio) {
                         bestRatio = res.efficiencyRatio;
                         bestNode = res.candidate;
                     }
                 }
+
                 if (Parameter.DEBUG) System.out.println();
             } catch (InterruptedException | ExecutionException e) {
                 e.printStackTrace();
@@ -217,10 +219,8 @@ public class HybridScheduler_v6_5 {
                     String succUuid = edge.to;
                     inDegree.put(succUuid, inDegree.get(succUuid) - 1);
                 }
-
             }
         }
-        executor.shutdown();
 
         // 6) 组装结果并排序
         List<ScheduleResult> scheduleResults = new ArrayList<>();
@@ -233,7 +233,6 @@ public class HybridScheduler_v6_5 {
         scheduleResults.sort(Comparator.comparingInt(r -> r.startTime));
 
         return scheduleResults;
-
     }
 
 
@@ -392,10 +391,7 @@ public class HybridScheduler_v6_5 {
             }
         }
 
-
-
         // 计算效率比率
-//        return finalMakespan;
         return (double) (finalMakespan - initialMakespan) / (totalCostOfScheduledNodes + currentNodeCost);
     }
 
