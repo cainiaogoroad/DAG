@@ -109,6 +109,7 @@ public class Main {
 //        List<ScheduleResult> results = HybridScheduler_v5_8.scheduleDAG(graph, 90.0 * 1024 * 1024 * 1024);
 //        List<ScheduleResult> results = HybridScheduler_v4_3.scheduleDAG(graph);
         List<ScheduleResult> results = HybridScheduler_v6_5.scheduleDAG(graph);
+//        List<ScheduleResult> results = HybridScheduler_v6_6.scheduleDAG(graph);
         // 记录结束时间
         long endTime = System.nanoTime();
         // 计算执行时间

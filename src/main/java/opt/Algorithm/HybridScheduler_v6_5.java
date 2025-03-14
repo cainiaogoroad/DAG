@@ -120,6 +120,13 @@ public class HybridScheduler_v6_5 {
             readyNodes.sort((a, b) -> Double.compare(basePriorities.get(b), basePriorities.get(a)));
             List<String> candidateNodes = readyNodes.subList(0, Math.min(topK, readyNodes.size()));
 
+//            // 如果readyNodes中有不在topK内的节点，随机选择一个添加到候选列表
+//            if (readyNodes.size() > topK) {
+//                int randomIndex = topK + Parameter.random.nextInt(readyNodes.size() - topK);
+//                String randomNode = readyNodes.get(randomIndex);
+//                candidateNodes.add(randomNode);
+//            }
+
             // (D) 使用CompletableFuture进行并行模拟
             List<CompletableFuture<CandidateResult>> futures = new ArrayList<>();
 
@@ -392,6 +399,7 @@ public class HybridScheduler_v6_5 {
         }
 
         // 计算效率比率
+//        return (double) -(totalCostOfScheduledNodes + currentNodeCost);
         return (double) (finalMakespan - initialMakespan) / (totalCostOfScheduledNodes + currentNodeCost);
     }
 
