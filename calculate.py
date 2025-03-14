@@ -95,7 +95,7 @@ def calculate(request_path, res_path, debug=False):
     plt.tight_layout()
 
     # Save the plot to a file
-    # plt.savefig('capacity_time_graph.png')
+    plt.savefig(f'/Users/cququantum/Desktop/{res_path.replace("output/", "").replace(".json", "")}.png')
 
     # Show the plot if not running in a non-interactive environment
     plt.show()

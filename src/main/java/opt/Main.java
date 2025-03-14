@@ -29,8 +29,8 @@ public class Main {
 //        }
 //
 //        try {
-//            String resultPath = solve(inputPath, outputPath);
-//            System.out.println("Solution saved to: " + resultPath);
+//            double res = solve(inputPath, outputPath);
+//            System.out.println("result: " + res);
 //        } catch (Exception e) {
 //            System.err.println("Error processing file: " + e.getMessage());
 //            e.printStackTrace();
@@ -48,7 +48,7 @@ public class Main {
 //        String path = "gantt_before_SyncTensorsGraph.56010_spmd";
         String path = "mem_gantt_before_SyncTensorsGraph.33240_spmd";
 
-        System.out.println(solve("data/" + path + ".json"));
+        System.out.println(solve("data/" + path + ".json", "-1"));
 
 
 //           solveMultiParam();
@@ -95,7 +95,7 @@ public class Main {
     }
 
 
-    public static double solve(String path) {
+    public static double solve(String path, String outputPath) {
 //        Parameter.DEBUG = true;
         DAGGraph graph = DAGGraphReader.readGraphFromJSON(path);
         if (Parameter.DEBUG)
@@ -108,8 +108,8 @@ public class Main {
 //        List<ScheduleResult> results = HybridScheduler_v5_8.scheduleDAG(graph, 59 * 1024 * 1024);
 //        List<ScheduleResult> results = HybridScheduler_v5_8.scheduleDAG(graph, 90.0 * 1024 * 1024 * 1024);
 //        List<ScheduleResult> results = HybridScheduler_v4_3.scheduleDAG(graph);
-        List<ScheduleResult> results = HybridScheduler_v6_5.scheduleDAG(graph);
-//        List<ScheduleResult> results = HybridScheduler_v6_6.scheduleDAG(graph);
+//        List<ScheduleResult> results = HybridScheduler_v6_5.scheduleDAG(graph);
+        List<ScheduleResult> results = HybridScheduler_v6_7.scheduleDAG(graph);
         // 记录结束时间
         long endTime = System.nanoTime();
         // 计算执行时间
@@ -122,7 +122,8 @@ public class Main {
         System.out.println("makesapn: " + totalExecutionTime);
         System.out.println("output node size: " + results.size());
 //                ResultCheck.check(results);
-        String outputPath = path.replace(".json", "_" + totalExecutionTime + "_output.json").replace("data", "output");
+        if (outputPath.equals("-1"))
+            outputPath = path.replace(".json", "_" + totalExecutionTime + "_output.json").replace("data", "output");
         JsonSaver.saveResult(results, outputPath, graph);
         return totalExecutionTime;
     }
