@@ -46,7 +46,8 @@ public class Main {
 //        String path = "tp8_dp2_space_gantt_before_SyncTensorsGraph.33239_spmd";
 //        String path = "gantt_before_SyncTensorsGraph.33142_spmd";
 //        String path = "gantt_before_SyncTensorsGraph.56010_spmd";
-        String path = "mem_gantt_before_SyncTensorsGraph.33240_spmd";
+//        String path = "mem_gantt_before_SyncTensorsGraph.33240_spmd";
+        String path = "mem_gantt_before_SyncTensorsGraph.33241_spmd";
 
         System.out.println(solve("data/" + path + ".json", "-1"));
 
@@ -109,7 +110,7 @@ public class Main {
 //        List<ScheduleResult> results = HybridScheduler_v5_8.scheduleDAG(graph, 90.0 * 1024 * 1024 * 1024);
 //        List<ScheduleResult> results = HybridScheduler_v4_3.scheduleDAG(graph);
 //        List<ScheduleResult> results = HybridScheduler_v6_5.scheduleDAG(graph);
-        List<ScheduleResult> results = HybridScheduler_v6_7.scheduleDAG(graph);
+        List<ScheduleResult> results = HybridScheduler_v6_6.scheduleDAG(graph);
         // 记录结束时间
         long endTime = System.nanoTime();
         // 计算执行时间

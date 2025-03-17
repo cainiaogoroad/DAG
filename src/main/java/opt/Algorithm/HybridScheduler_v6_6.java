@@ -4,283 +4,14 @@ import opt.Common.*;
 
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.stream.Collectors;
 
 public class HybridScheduler_v6_6 {
 
-    /**
-     * Represents a partial schedule state for beam search
-     */
-    private static class PartialSchedule {
-        Map<String, Integer> startTime;
-        Map<String, Integer> finishTime;
-        Map<String, Integer> availableTime;
-        Set<String> unscheduled;
-        Map<String, Integer> inDegree;
-        double score; // Lower is better
-
-        // References to graph structures
-        Map<String, DAGNode> uuidToNode;
-        Map<String, List<DAGEdge>> succList;
-        Map<String, List<DAGEdge>> predList;
-
-        public PartialSchedule() {
-            startTime = new HashMap<>();
-            finishTime = new HashMap<>();
-            availableTime = new HashMap<>();
-            unscheduled = new HashSet<>();
-            inDegree = new HashMap<>();
-            score = 0;
-        }
-
-        public PartialSchedule(PartialSchedule other) {
-            startTime = new HashMap<>(other.startTime);
-            finishTime = new HashMap<>(other.finishTime);
-            availableTime = new HashMap<>(other.availableTime);
-            unscheduled = new HashSet<>(other.unscheduled);
-            inDegree = new HashMap<>(other.inDegree);
-            score = other.score;
-
-            // Share references to graph structures (no need to copy these)
-            uuidToNode = other.uuidToNode;
-            succList = other.succList;
-            predList = other.predList;
-        }
-
-        public int getMakespan() {
-            if (finishTime.isEmpty()) return 0;
-            return Collections.max(finishTime.values());
-        }
-
-        // Get all ready non-zero cost nodes (in-degree = 0 and not scheduled)
-        public List<String> getReadyNonZeroCostNodes() {
-            List<String> result = new ArrayList<>();
-            for (String uuid : unscheduled) {
-                if (inDegree.get(uuid) == 0 && uuidToNode.get(uuid).cost > 0) {
-                    result.add(uuid);
-                }
-            }
-            return result;
-        }
-
-        // Get all ready zero-cost nodes
-        public List<String> getReadyZeroCostNodes() {
-            List<String> result = new ArrayList<>();
-            for (String uuid : unscheduled) {
-                if (inDegree.get(uuid) == 0 && uuidToNode.get(uuid).cost == 0) {
-                    result.add(uuid);
-                }
-            }
-            return result;
-        }
-
-        // Process all ready zero-cost nodes
-        public void processZeroCostNodes() {
-            List<String> zeroCostNodesToProcess = getReadyZeroCostNodes();
-            while (!zeroCostNodesToProcess.isEmpty()) {
-                for (String uuid : zeroCostNodesToProcess) {
-                    int est = computeEarliestStartTime(uuid, predList, finishTime, uuidToNode, availableTime);
-                    scheduleNode(uuid, uuidToNode.get(uuid), est, est);
-                }
-                zeroCostNodesToProcess = getReadyZeroCostNodes();
-            }
-        }
-
-        // Schedule a node
-        public void scheduleNode(String uuid, DAGNode node, int startT, int finishT) {
-            startTime.put(uuid, startT);
-            finishTime.put(uuid, finishT);
-            if (node.cost > 0) {
-                availableTime.put(node.typename, finishT);
-            }
-            unscheduled.remove(uuid);
-
-            // Update in-degree of successors
-            for (DAGEdge edge : succList.get(uuid)) {
-                String succUuid = edge.to;
-                inDegree.put(succUuid, inDegree.get(succUuid) - 1);
-            }
-        }
-
-        // Evaluate this partial schedule by simulating future scheduling
-        public void evaluateSchedule(Map<String, Double> upwardRanks) {
-            // Calculate current makespan
-            int currentMakespan = getMakespan();
-
-            // If no nodes are scheduled yet, score is based solely on upward ranks
-            if (finishTime.isEmpty()) {
-                score = Double.MAX_VALUE;
-                return;
-            }
-
-            // Create copies of current state for simulation
-            Map<String, Integer> simStartTime = new HashMap<>(startTime);
-            Map<String, Integer> simFinishTime = new HashMap<>(finishTime);
-            Map<String, Integer> simAvailableTime = new HashMap<>(availableTime);
-            Set<String> simUnscheduled = new HashSet<>(unscheduled);
-            Map<String, Integer> simInDegree = new HashMap<>(inDegree);
-
-            // Track simulation stats
-            int simNodesScheduled = 0;
-            int simTotalCost = 0;
-            int iterationCount = 0;
-            int maxIterations = simUnscheduled.size() * 2; // Prevent infinite loops
-
-            // Identify zero-cost nodes for special handling
-            Set<String> zeroCostNodes = new HashSet<>();
-            for (String uuid : simUnscheduled) {
-                if (uuidToNode.get(uuid).cost == 0) {
-                    zeroCostNodes.add(uuid);
-                }
-            }
-
-            // Simulate scheduling up to depth nodes
-            while (!simUnscheduled.isEmpty() &&
-                    (simNodesScheduled < Parameter.depth || Parameter.depth <= 0) &&
-                    iterationCount < maxIterations) {
-
-                iterationCount++;
-
-                // First process zero-cost nodes
-                List<String> zeroCostReady = new ArrayList<>();
-                for (String uuid : simUnscheduled) {
-                    if (simInDegree.get(uuid) == 0 && zeroCostNodes.contains(uuid)) {
-                        zeroCostReady.add(uuid);
-                    }
-                }
-
-                if (zeroCostReady.isEmpty() && simUnscheduled.stream().noneMatch(uuid ->
-                        simInDegree.get(uuid) == 0 && !zeroCostNodes.contains(uuid))) {
-                    // All remaining nodes are blocked - possible deadlock or cycle
-                    break;
-                }
-
-                for (String uuid : zeroCostReady) {
-                    int est = computeEarliestStartTime(uuid, predList, simFinishTime, uuidToNode, simAvailableTime);
-                    simStartTime.put(uuid, est);
-                    simFinishTime.put(uuid, est); // Zero cost nodes finish when they start
-                    simUnscheduled.remove(uuid);
-
-                    // Update in-degree of successors
-                    for (DAGEdge edge : succList.get(uuid)) {
-                        String succUuid = edge.to;
-                        simInDegree.put(succUuid, simInDegree.get(succUuid) - 1);
-                    }
-                }
-
-                if (simUnscheduled.isEmpty()) {
-                    break;
-                }
-
-                // Process non-zero cost nodes
-                List<String> readyNodes = new ArrayList<>();
-                for (String uuid : simUnscheduled) {
-                    if (simInDegree.get(uuid) == 0 && !zeroCostNodes.contains(uuid)) {
-                        readyNodes.add(uuid);
-                    }
-                }
-
-                if (readyNodes.isEmpty()) {
-                    break; // No ready nodes - deadlock
-                }
-
-                // Calculate earliest start/finish times for ready nodes
-                Map<String, Integer> estMap = new HashMap<>();
-                Map<String, Integer> eftMap = new HashMap<>();
-                for (String uuid : readyNodes) {
-                    int est = computeEarliestStartTime(uuid, predList, simFinishTime, uuidToNode, simAvailableTime);
-                    int eft = est + uuidToNode.get(uuid).cost;
-                    estMap.put(uuid, est);
-                    eftMap.put(uuid, eft);
-                }
-
-                // Choose best node using upward rank - EFT priority
-                double maxPriority = Double.NEGATIVE_INFINITY;
-                String bestNode = null;
-                for (String uuid : readyNodes) {
-                    double rank = upwardRanks.get(uuid);
-                    double priority = rank - eftMap.get(uuid);
-                    if (priority > maxPriority) {
-                        maxPriority = priority;
-                        bestNode = uuid;
-                    }
-                }
-
-                if (bestNode != null) {
-                    DAGNode node = uuidToNode.get(bestNode);
-                    int start = estMap.get(bestNode);
-                    int finish = eftMap.get(bestNode);
-
-                    // Schedule the chosen node
-                    simStartTime.put(bestNode, start);
-                    simFinishTime.put(bestNode, finish);
-                    simAvailableTime.put(node.typename, finish);
-                    simUnscheduled.remove(bestNode);
-
-                    // Update successor in-degrees
-                    for (DAGEdge edge : succList.get(bestNode)) {
-                        String succUuid = edge.to;
-                        simInDegree.put(succUuid, simInDegree.get(succUuid) - 1);
-                    }
-
-                    // Count only non-zero cost nodes toward depth
-                    if (node.cost > 0) {
-                        simTotalCost += node.cost;
-                        simNodesScheduled++;
-                    }
-
-                    // Check if we've reached the simulation depth
-                    if (simNodesScheduled >= Parameter.depth && Parameter.depth > 0) {
-                        break;
-                    }
-                }
-            }
-
-            // Calculate final makespan after simulation
-            int finalMakespan = 0;
-            for (Integer ft : simFinishTime.values()) {
-                finalMakespan = Math.max(finalMakespan, ft);
-            }
-
-            // Calculate scheduledWork (completed + simulated)
-            double scheduledWork = 0;
-            for (String uuid : simFinishTime.keySet()) {
-                scheduledWork += upwardRanks.getOrDefault(uuid, 0.0);
-            }
-
-            // Calculate remaining work
-            double remainingWork = 0;
-            for (String uuid : simUnscheduled) {
-                remainingWork += upwardRanks.getOrDefault(uuid, 0.0);
-            }
-
-            // Score is a combination of:
-            // 1. Makespan increase from simulation (smaller is better)
-            // 2. Remaining work after simulation (smaller is better)
-            // Lower score is better
-            double makespanIncrease = finalMakespan - currentMakespan;
-
-            // If no nodes were scheduled in simulation, penalize heavily
-            if (simNodesScheduled == 0 && Parameter.depth > 0) {
-                score = Double.MAX_VALUE;
-            } else {
-                // Calculate efficiency ratio similar to simulateGreedySchedule
-                if (simTotalCost > 0) {
-                    double efficiencyRatio = makespanIncrease / simTotalCost;
-                    score = efficiencyRatio + (remainingWork / (scheduledWork + 1.0));
-                } else {
-                    // If no cost nodes were scheduled, use only makespan
-                    score = makespanIncrease + (remainingWork / (scheduledWork + 1.0));
-                }
-            }
-        }
-    }
-
     public static List<ScheduleResult> scheduleDAG(DAGGraph graph) {
-        // 1) Calculate upward ranks
+        // 1) 计算上行等级
         Map<String, Double> upwardRanks = computeUpwardRanks(graph);
 
-        // 2) Build graph data structures
+        // 2) 构建图的数据结构
         Map<String, DAGNode> uuidToNode = new HashMap<>();
         Map<String, List<DAGEdge>> succList = new HashMap<>();
         Map<String, List<DAGEdge>> predList = new HashMap<>();
@@ -298,198 +29,222 @@ public class HybridScheduler_v6_6 {
             inDegree.put(edge.to, inDegree.get(edge.to) + 1);
         }
 
-        // 3) Initialize beam search
-        int beamWidth = Parameter.topK; // Reuse topK parameter for beam width
-        List<PartialSchedule> beam = new ArrayList<>();
+        // 3) 开始/结束时间、资源可用性
+        Map<String, Integer> startTime = new HashMap<>();
+        Map<String, Integer> finishTime = new HashMap<>();
+        Map<String, Integer> availableTime = new HashMap<>();
 
-        // Create initial state
-        PartialSchedule initialState = new PartialSchedule();
-        initialState.uuidToNode = uuidToNode;
-        initialState.succList = succList;
-        initialState.predList = predList;
-
-        for (DAGNode node : graph.nodes) {
-            initialState.unscheduled.add(node.uuid);
-            initialState.inDegree.put(node.uuid, inDegree.get(node.uuid));
-        }
-
-        // Initialize resource types
+        // 初始化资源类型
         Set<String> types = new HashSet<>();
         for (DAGNode node : graph.nodes) {
             types.add(node.typename);
         }
         for (String type : types) {
-            initialState.availableTime.put(type, 0);
+            availableTime.put(type, 0);
         }
 
-        beam.add(initialState);
+        // 4) 未调度节点 & 零成本节点
+        Set<String> unscheduledNodes = new HashSet<>(uuidToNode.keySet());
+        Set<String> zeroCostNodes = new HashSet<>();
+        for (DAGNode node : graph.nodes) {
+            if (node.cost == 0) {
+                zeroCostNodes.add(node.uuid);
+            }
+        }
 
         int flag = 0;
-        int totalNodes = graph.nodes.size();
 
-        // 4) Main beam search loop
-        while (true) {
-            List<PartialSchedule> nextBeam = new ArrayList<>();
+        // 5) 主调度循环
+        while (!unscheduledNodes.isEmpty()) {
+            int startTimeSize = startTime.size();
+            if (startTimeSize >= flag) {
+                System.out.println(startTimeSize + "/" + graph.nodes.size());
+                flag = startTimeSize + 100;
+            }
+            // (A) 先处理零成本节点
+            List<String> zeroCostNodesToProcess = new ArrayList<>();
+            for (String uuid : unscheduledNodes) {
+                if (inDegree.get(uuid) == 0 && zeroCostNodes.contains(uuid)) {
+                    zeroCostNodesToProcess.add(uuid);
+                }
+            }
+            for (String uuid : zeroCostNodesToProcess) {
+                int currentTime = computeEarliestStartTime(uuid, predList, finishTime, uuidToNode, availableTime);
+                startTime.put(uuid, currentTime);
+                finishTime.put(uuid, currentTime);
+                unscheduledNodes.remove(uuid);
 
-            // Progress tracking
-            if (!beam.isEmpty()) {
-                int scheduled = totalNodes - beam.get(0).unscheduled.size();
-                if (scheduled >= flag) {
-                    System.out.println(scheduled + "/" + totalNodes);
-                    flag = scheduled + 100;
+                for (DAGEdge edge : succList.get(uuid)) {
+                    String succUuid = edge.to;
+                    inDegree.put(succUuid, inDegree.get(succUuid) - 1);
                 }
             }
 
-            // Check if all schedules in the beam are complete
-            boolean allComplete = true;
-            for (PartialSchedule schedule : beam) {
-                if (!schedule.unscheduled.isEmpty()) {
-                    allComplete = false;
-                    break;
+            // (B) 处理有成本的就绪节点
+            List<String> readyNodes = new ArrayList<>();
+            for (String uuid : unscheduledNodes) {
+                if (inDegree.get(uuid) == 0 && !zeroCostNodes.contains(uuid)) {
+                    readyNodes.add(uuid);
                 }
             }
-            if (allComplete) {
-                break;
+            if (readyNodes.isEmpty()) {
+                if (unscheduledNodes.isEmpty()) {
+                    break; // 所有节点都已调度
+                } else {
+                    continue;
+                }
             }
 
-            // Process each schedule in the beam in parallel
-            List<CompletableFuture<List<PartialSchedule>>> futures = new ArrayList<>();
+            // 计算最早开始/结束时间 & 基础优先级
+            Map<String, Integer> earliestStartTimes = new HashMap<>();
+            Map<String, Integer> earliestFinishTimes = new HashMap<>();
+            Map<String, Double> basePriorities = new HashMap<>();
 
-            // Create a task for each schedule in the beam
-            for (PartialSchedule current : beam) {
-                CompletableFuture<List<PartialSchedule>> future = CompletableFuture.supplyAsync(() -> {
-                    List<PartialSchedule> results = new ArrayList<>();
+            for (String uuid : readyNodes) {
+                int estWithResource = computeEarliestStartTime(uuid, predList, finishTime, uuidToNode, availableTime);
+                earliestStartTimes.put(uuid, estWithResource);
+                int eftWithResource = estWithResource + uuidToNode.get(uuid).cost;
+                earliestFinishTimes.put(uuid, eftWithResource);
 
-                    if (current.unscheduled.isEmpty()) {
-                        // Already complete, just add to results
-                        results.add(current);
-                        return results;
+                // 用来排序拿 topK
+                double rank = upwardRanks.get(uuid);
+                int priorityEFT = eftWithResource;
+
+                double p;
+                p = rank - priorityEFT;
+                basePriorities.put(uuid, p);
+            }
+
+            // (C) 排序并取 topK
+            int topK = Parameter.topK; // 在Parameter类中定义
+
+            readyNodes.sort((a, b) -> {
+                // 首先比较estWithResource，小的优先
+                int estCompare = Integer.compare(earliestStartTimes.get(a), earliestStartTimes.get(b));
+                if (estCompare != 0) {
+                    return estCompare;
+                }
+                // 若estWithResource相等，则比较basePriorities，大的优先
+                return Double.compare(basePriorities.get(b), basePriorities.get(a));
+            });
+
+            List<String> candidateNodes = readyNodes.subList(0, Math.min(topK, readyNodes.size()));
+
+//            // 如果readyNodes中有不在topK内的节点，随机选择一个添加到候选列表
+//            if (readyNodes.size() > topK) {
+//                int randomIndex = topK + Parameter.random.nextInt(readyNodes.size() - topK);
+//                String randomNode = readyNodes.get(randomIndex);
+//                candidateNodes.add(randomNode);
+//            }
+
+            // (D) 使用CompletableFuture进行并行模拟
+            List<CompletableFuture<CandidateResult>> futures = new ArrayList<>();
+
+            for (String candidate : candidateNodes) {
+                CompletableFuture<CandidateResult> future = CompletableFuture.supplyAsync(() -> {
+                    // === 拷贝当前状态 ===
+                    Map<String, Integer> copyStartTime = new HashMap<>(startTime);
+                    Map<String, Integer> copyFinishTime = new HashMap<>(finishTime);
+                    Map<String, Integer> copyAvailableTime = new HashMap<>(availableTime);
+                    Set<String> copyUnscheduled = new HashSet<>(unscheduledNodes);
+                    Map<String, Integer> copyInDegree = new HashMap<>(inDegree);
+
+                    // 先"假设"调度 candidate
+                    DAGNode node = uuidToNode.get(candidate);
+                    int estCandidate = earliestStartTimes.get(candidate);
+                    int finishCandidate = estCandidate + node.cost;
+
+                    copyStartTime.put(candidate, estCandidate);
+                    copyFinishTime.put(candidate, finishCandidate);
+                    copyAvailableTime.put(node.typename, finishCandidate);
+                    copyUnscheduled.remove(candidate);
+
+                    for (DAGEdge edge : succList.get(candidate)) {
+                        copyInDegree.put(edge.to, copyInDegree.get(edge.to) - 1);
                     }
 
-                    // Create a copy to avoid modifying the original during parallel execution
-                    PartialSchedule working = new PartialSchedule(current);
-
-                    // Process zero-cost nodes first
-                    working.processZeroCostNodes();
-
-                    // If all nodes scheduled after processing zero-cost nodes
-                    if (working.unscheduled.isEmpty()) {
-                        working.evaluateSchedule(upwardRanks);
-                        results.add(working);
-                        return results;
+                    // 计算当前的makespan（补全前）
+                    int initialMakespan = 0;
+                    for (Integer ft : finishTime.values()) {
+                        if (ft > initialMakespan) {
+                            initialMakespan = ft;
+                        }
                     }
 
-                    // Get ready nodes
-                    List<String> readyNodes = working.getReadyNonZeroCostNodes();
-                    if (readyNodes.isEmpty()) {
-                        // Deadlock - no ready nodes but unscheduled nodes exist
-                        // This shouldn't happen with a valid DAG
-                        return results;
-                    }
+                    // 然后用贪心模拟调度剩余节点
+                    double efficiencyRatio = simulateGreedySchedule(
+                            copyUnscheduled,
+                            copyInDegree,
+                            copyStartTime,
+                            copyFinishTime,
+                            copyAvailableTime,
+                            uuidToNode,
+                            succList,
+                            predList,
+                            upwardRanks,
+                            initialMakespan,
+                            node.cost
+                    );
 
-                    // Calculate priorities for ready nodes
-                    Map<String, Double> priorities = new HashMap<>();
-                    Map<String, Integer> earliestStartTimes = new HashMap<>();
-                    Map<String, Integer> earliestFinishTimes = new HashMap<>();
-
-                    for (String uuid : readyNodes) {
-                        int est = computeEarliestStartTime(uuid, predList, working.finishTime, uuidToNode, working.availableTime);
-                        earliestStartTimes.put(uuid, est);
-                        int eft = est + uuidToNode.get(uuid).cost;
-                        earliestFinishTimes.put(uuid, eft);
-
-                        // Priority calculation - higher is better
-                        double rank = upwardRanks.get(uuid);
-                        priorities.put(uuid, rank - eft);
-                    }
-
-                    // Sort ready nodes by priority (higher priority first)
-                    readyNodes.sort((a, b) -> Double.compare(priorities.get(b), priorities.get(a)));
-
-                    // Limit candidates to consider
-                    int candidateLimit = Math.min(beamWidth * 2, readyNodes.size());
-                    List<String> candidates = readyNodes.subList(0, candidateLimit);
-
-                    // Create a new schedule for each candidate node
-                    for (String nodeId : candidates) {
-                        DAGNode node = uuidToNode.get(nodeId);
-                        PartialSchedule newSchedule = new PartialSchedule(working);
-
-                        int est = earliestStartTimes.get(nodeId);
-                        int eft = earliestFinishTimes.get(nodeId);
-
-                        // Schedule the node
-                        newSchedule.scheduleNode(nodeId, node, est, eft);
-
-                        // Process any newly-ready zero-cost nodes
-                        newSchedule.processZeroCostNodes();
-
-                        // Evaluate the schedule
-                        newSchedule.evaluateSchedule(upwardRanks);
-
-                        // Add to results
-                        results.add(newSchedule);
-                    }
-
-                    return results;
+                    return new CandidateResult(candidate, efficiencyRatio);
                 });
 
                 futures.add(future);
             }
 
-            // Wait for all futures to complete and collect results
+            String bestNode = null;
+            double bestRatio = Double.MAX_VALUE;
+
             try {
+                // 等待所有CompletableFuture完成
                 CompletableFuture<Void> allFutures = CompletableFuture.allOf(
                         futures.toArray(new CompletableFuture[0])
                 );
 
-                // Wait for all tasks to complete
-                allFutures.join();
+                // 获取所有结果
+                allFutures.join(); // 等待所有任务完成
 
-                // Collect all results
-                for (CompletableFuture<List<PartialSchedule>> future : futures) {
-                    nextBeam.addAll(future.get());
-                }
-            } catch (InterruptedException | ExecutionException e) {
-                System.err.println("Error in parallel execution: " + e.getMessage());
-                e.printStackTrace();
-
-                // Fallback to collecting what we can
-                for (CompletableFuture<List<PartialSchedule>> future : futures) {
-                    if (future.isDone() && !future.isCompletedExceptionally()) {
-                        try {
-                            nextBeam.addAll(future.get());
-                        } catch (Exception ex) {
-                            // Ignore and continue with other results
-                        }
+                // 处理结果
+                for (CompletableFuture<CandidateResult> future : futures) {
+                    CandidateResult res = future.get(); // 不会阻塞，因为已经使用join等待所有任务完成
+                    if (res.efficiencyRatio < bestRatio) {
+                        bestRatio = res.efficiencyRatio;
+                        bestNode = res.candidate;
                     }
                 }
+
+                if (Parameter.DEBUG) System.out.println();
+            } catch (InterruptedException | ExecutionException e) {
+                e.printStackTrace();
+                // 出现异常的话，根据需求处理，这里简单跳过
             }
 
-            // No valid next states found
-            if (nextBeam.isEmpty()) {
-                break;
-            }
+            // (E) 选定 bestNode 并更新真实调度状态
+            if (bestNode != null) {
+                readyNodes.remove(bestNode);
+                graph.candidateNodesMap.put(bestNode, readyNodes);
+                DAGNode finalNode = uuidToNode.get(bestNode);
+                int realEst = earliestStartTimes.get(bestNode);
+                int realFinish = realEst + finalNode.cost;
 
-            // Sort and prune next beam (keep top beamWidth)
-            nextBeam.sort(Comparator.comparingDouble(s -> s.score));
-            beam = nextBeam.size() <= beamWidth ? nextBeam :
-                    nextBeam.subList(0, beamWidth);
+                startTime.put(bestNode, realEst);
+                finishTime.put(bestNode, realFinish);
+                availableTime.put(finalNode.typename, realFinish);
+
+                unscheduledNodes.remove(bestNode);
+                for (DAGEdge edge : succList.get(bestNode)) {
+                    String succUuid = edge.to;
+                    inDegree.put(succUuid, inDegree.get(succUuid) - 1);
+                }
+            }
         }
 
-        // 5) Select best complete schedule
-        beam.sort(Comparator.comparingDouble(s -> s.score));
-        PartialSchedule bestSchedule = beam.isEmpty() ? initialState : beam.get(0);
-
-        // Store information about candidate nodes (reusing existing graph attribute)
-        graph.candidateNodesMap = new HashMap<>();
-
-        // 6) Build result
+        // 6) 组装结果并排序
         List<ScheduleResult> scheduleResults = new ArrayList<>();
         for (String uuid : uuidToNode.keySet()) {
             DAGNode node = uuidToNode.get(uuid);
-            int sTime = bestSchedule.startTime.getOrDefault(uuid, 0);
-            int fTime = bestSchedule.finishTime.getOrDefault(uuid, 0);
+            int sTime = startTime.getOrDefault(uuid, 0);
+            int fTime = finishTime.getOrDefault(uuid, 0);
             scheduleResults.add(new ScheduleResult(uuid, node.name, node.typename, sTime, fTime));
         }
         scheduleResults.sort(Comparator.comparingInt(r -> r.startTime));
@@ -497,7 +252,167 @@ public class HybridScheduler_v6_6 {
         return scheduleResults;
     }
 
-    // Compute earliest start time for a node
+
+    // =============== 辅助函数 ===============
+
+    /**
+     * 用于返回候选节点模拟结果的简单结构
+     */
+    private static class CandidateResult {
+        public final String candidate;
+        public final double efficiencyRatio; // 修改为效率比率
+
+        public CandidateResult(String candidate, double efficiencyRatio) {
+            this.candidate = candidate;
+            this.efficiencyRatio = efficiencyRatio;
+        }
+    }
+
+    /**
+     * 使用有限深度的贪心调度模拟，返回效率比率：(补全后的makespan-补全前的makespan)/调度节点的总成本
+     */
+    private static double simulateGreedySchedule(
+            Set<String> unscheduled,
+            Map<String, Integer> inDegree,
+            Map<String, Integer> startTime,
+            Map<String, Integer> finishTime,
+            Map<String, Integer> availableTime,
+            Map<String, DAGNode> uuidToNode,
+            Map<String, List<DAGEdge>> succList,
+            Map<String, List<DAGEdge>> predList,
+            Map<String, Double> upwardRanks,
+            int initialMakespan,
+            int currentNodeCost
+    ) {
+        // 检查是否有可调度的非零成本节点
+        boolean hasSchedulableNodes = false;
+        for (String uuid : unscheduled) {
+            if (inDegree.get(uuid) == 0 && uuidToNode.get(uuid).cost > 0) {
+                hasSchedulableNodes = true;
+                break;
+            }
+        }
+
+
+        // 计算补全后的makespan
+        int finalMakespan = 0;
+
+        // 跟踪已调度节点数量和总成本
+        int nodesScheduled = 0;
+        int totalCostOfScheduledNodes = 0;
+        int iterationCount = 0; // 防止无限循环
+        int maxIterations = unscheduled.size() * 2; // 设置一个合理的最大迭代次数
+
+        Set<String> zeroCostNodes = new HashSet<>();
+        for (String u : unscheduled) {
+            if (uuidToNode.get(u).cost == 0) {
+                zeroCostNodes.add(u);
+            }
+        }
+
+        while (!unscheduled.isEmpty() &&
+                (nodesScheduled < Parameter.depth || Parameter.depth <= 0) &&
+                iterationCount < maxIterations) {
+            iterationCount++;
+
+            // 先处理零成本节点
+            List<String> zeroCostReady = new ArrayList<>();
+            for (String uuid : unscheduled) {
+                if (inDegree.get(uuid) == 0 && zeroCostNodes.contains(uuid)) {
+                    zeroCostReady.add(uuid);
+                }
+            }
+
+            // 如果没有零成本节点可处理，也没有后续非零成本节点
+            if (zeroCostReady.isEmpty() && unscheduled.stream().noneMatch(uuid ->
+                    inDegree.get(uuid) == 0 && !zeroCostNodes.contains(uuid))) {
+                // 剩余节点都被依赖关系阻塞了，可能是图中有环
+                break;
+            }
+
+            for (String z : zeroCostReady) {
+                int currentTime = computeEarliestStartTime(z, predList, finishTime, uuidToNode, availableTime);
+                startTime.put(z, currentTime);
+                finishTime.put(z, currentTime);
+                finalMakespan = Math.max(finalMakespan, currentTime);
+                unscheduled.remove(z);
+
+                for (DAGEdge edge : succList.get(z)) {
+                    String succUuid = edge.to;
+                    inDegree.put(succUuid, inDegree.get(succUuid) - 1);
+                }
+                // 零成本节点不计入深度和总成本
+            }
+            if (unscheduled.isEmpty()) {
+                break;
+            }
+
+            List<String> readyNodes = new ArrayList<>();
+            for (String uuid : unscheduled) {
+                if (inDegree.get(uuid) == 0 && !zeroCostNodes.contains(uuid)) {
+                    readyNodes.add(uuid);
+                }
+            }
+            if (readyNodes.isEmpty()) {
+                // 没有就绪的非零成本节点，但可能还有被阻塞的节点
+                // 由于之前已经处理了所有就绪的零成本节点，所以这里是一个死锁情况
+                break;
+            }
+
+            Map<String, Integer> estMap = new HashMap<>();
+            Map<String, Integer> eftMap = new HashMap<>();
+            for (String r : readyNodes) {
+                int est = computeEarliestStartTime(r, predList, finishTime, uuidToNode, availableTime);
+                int eft = est + uuidToNode.get(r).cost;
+                estMap.put(r, est);
+                eftMap.put(r, eft);
+            }
+
+            double maxPriority = Double.NEGATIVE_INFINITY;
+            String bestNode = null;
+            for (String r : readyNodes) {
+                double rank = upwardRanks.get(r);
+                double priority = rank - eftMap.get(r);
+                if (priority > maxPriority) {
+                    maxPriority = priority;
+                    bestNode = r;
+                }
+            }
+
+
+            if (bestNode != null) {
+                DAGNode node = uuidToNode.get(bestNode);
+                int start = estMap.get(bestNode);
+                int finish = eftMap.get(bestNode);
+                startTime.put(bestNode, start);
+                finishTime.put(bestNode, finish);
+                finalMakespan = Math.max(finalMakespan, finish);
+                availableTime.put(node.typename, finish);
+
+                unscheduled.remove(bestNode);
+                for (DAGEdge edge : succList.get(bestNode)) {
+                    String succUuid = edge.to;
+                    inDegree.put(succUuid, inDegree.get(succUuid) - 1);
+                }
+
+                // 只对有成本的节点计数和累加成本
+                if (node.cost > 0) {
+                    totalCostOfScheduledNodes += node.cost;
+                    nodesScheduled++;
+                }
+
+                // 如果已达到指定深度，则停止模拟
+                if (nodesScheduled >= Parameter.depth && Parameter.depth > 0) {
+                    break;
+                }
+            }
+        }
+
+        // 计算效率比率
+//        return (double) -(totalCostOfScheduledNodes + currentNodeCost);
+        return (double) (finalMakespan - initialMakespan) / (totalCostOfScheduledNodes + currentNodeCost);
+    }
+
     private static int computeEarliestStartTime(String uuid,
                                                 Map<String, List<DAGEdge>> predList,
                                                 Map<String, Integer> finishTime,

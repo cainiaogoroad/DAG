@@ -208,7 +208,7 @@ public class HybridScheduler_v6_7 {
                 for (CompletableFuture<CandidateResult> future : futures) {
                     CandidateResult res = future.get(); // 不会阻塞，因为已经使用join等待所有任务完成
                     if (res.efficiencyRatio < bestRatio ||
-                            (res.efficiencyRatio == bestRatio && predList.get(res.candidate).size() > predList.get(bestNode).size())) {
+                            (res.efficiencyRatio == bestRatio && succList.get(res.candidate).size() > succList.get(bestNode).size())) {
                         bestRatio = res.efficiencyRatio;
                         bestNode = res.candidate;
                     }
