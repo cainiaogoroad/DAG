@@ -213,8 +213,6 @@ public class HybridScheduler_v6_7 {
                         bestNode = res.candidate;
                     }
                 }
-
-                if (Parameter.DEBUG) System.out.println();
             } catch (InterruptedException | ExecutionException e) {
                 e.printStackTrace();
                 // 出现异常的话，根据需求处理，这里简单跳过
@@ -265,7 +263,7 @@ public class HybridScheduler_v6_7 {
 
         public CandidateResult(String candidate, double efficiencyRatio) {
             this.candidate = candidate;
-            this.efficiencyRatio = Double.parseDouble(String.format("%.6f", efficiencyRatio));
+            this.efficiencyRatio = efficiencyRatio;
         }
     }
 
@@ -410,7 +408,6 @@ public class HybridScheduler_v6_7 {
         }
 
         // 计算效率比率
-//        return (double) -(totalCostOfScheduledNodes + currentNodeCost);
         return (double) (finalMakespan - initialMakespan) / (totalCostOfScheduledNodes + currentNodeCost);
     }
 
