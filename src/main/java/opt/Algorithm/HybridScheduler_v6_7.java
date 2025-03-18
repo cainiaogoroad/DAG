@@ -149,13 +149,6 @@ public class HybridScheduler_v6_7 {
                     Set<String> copyUnscheduled = new HashSet<>(unscheduledNodes);
                     Map<String, Integer> copyInDegree = new HashMap<>(inDegree);
 
-                    // 计算当前的makespan（补全前）
-                    int initialMakespan = 0;
-                    for (Integer ft : finishTime.values()) {
-                        if (ft > initialMakespan) {
-                            initialMakespan = ft;
-                        }
-                    }
 
                     // 先"假设"调度 candidate
                     DAGNode node = uuidToNode.get(candidate);
@@ -169,6 +162,14 @@ public class HybridScheduler_v6_7 {
 
                     for (DAGEdge edge : succList.get(candidate)) {
                         copyInDegree.put(edge.to, copyInDegree.get(edge.to) - 1);
+                    }
+
+                    // 计算当前的makespan（补全前）
+                    int initialMakespan = 0;
+                    for (Integer ft : finishTime.values()) {
+                        if (ft > initialMakespan) {
+                            initialMakespan = ft;
+                        }
                     }
 
                     // 然后用贪心模拟调度剩余节点
@@ -263,7 +264,7 @@ public class HybridScheduler_v6_7 {
 
         public CandidateResult(String candidate, double efficiencyRatio) {
             this.candidate = candidate;
-            this.efficiencyRatio = efficiencyRatio;
+            this.efficiencyRatio = Double.parseDouble(String.format("%.6f", efficiencyRatio));
         }
     }
 

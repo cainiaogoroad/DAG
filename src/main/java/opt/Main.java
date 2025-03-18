@@ -47,7 +47,8 @@ public class Main {
 //        String path = "gantt_before_SyncTensorsGraph.33142_spmd";
 //        String path = "gantt_before_SyncTensorsGraph.56010_spmd";
 //        String path = "mem_gantt_before_SyncTensorsGraph.33240_spmd";
-        String path = "mem_gantt_before_SyncTensorsGraph.33241_spmd";
+//        String path = "mem_gantt_before_SyncTensorsGraph.33241_spmd";
+        String path = "tp8_gantt_before_SyncTensorsGraph.33240_spmd";
 
         System.out.println(solve("data/" + path + ".json", "-1"));
 

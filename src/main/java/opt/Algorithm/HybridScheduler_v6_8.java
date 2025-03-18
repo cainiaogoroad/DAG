@@ -3,9 +3,10 @@ package opt.Algorithm;
 import opt.Common.*;
 
 import java.util.*;
-import java.util.concurrent.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 
-public class HybridScheduler_v6_6 {
+public class HybridScheduler_v6_8 {
 
     public static List<ScheduleResult> scheduleDAG(DAGGraph graph) {
         // 1) 计算上行等级
@@ -111,7 +112,7 @@ public class HybridScheduler_v6_6 {
                 int priorityEFT = eftWithResource;
 
                 double p;
-                p = rank - priorityEFT;
+                p = Parameter.alpha * rank - priorityEFT;
                 basePriorities.put(uuid, p);
             }
 
@@ -149,6 +150,14 @@ public class HybridScheduler_v6_6 {
                     Set<String> copyUnscheduled = new HashSet<>(unscheduledNodes);
                     Map<String, Integer> copyInDegree = new HashMap<>(inDegree);
 
+                    // 计算当前的makespan（补全前）
+                    int initialMakespan = 0;
+                    for (Integer ft : finishTime.values()) {
+                        if (ft > initialMakespan) {
+                            initialMakespan = ft;
+                        }
+                    }
+
                     // 先"假设"调度 candidate
                     DAGNode node = uuidToNode.get(candidate);
                     int estCandidate = earliestStartTimes.get(candidate);
@@ -161,14 +170,6 @@ public class HybridScheduler_v6_6 {
 
                     for (DAGEdge edge : succList.get(candidate)) {
                         copyInDegree.put(edge.to, copyInDegree.get(edge.to) - 1);
-                    }
-
-                    // 计算当前的makespan（补全前）
-                    int initialMakespan = 0;
-                    for (Integer ft : finishTime.values()) {
-                        if (ft > initialMakespan) {
-                            initialMakespan = ft;
-                        }
                     }
 
                     // 然后用贪心模拟调度剩余节点
@@ -207,13 +208,12 @@ public class HybridScheduler_v6_6 {
                 // 处理结果
                 for (CompletableFuture<CandidateResult> future : futures) {
                     CandidateResult res = future.get(); // 不会阻塞，因为已经使用join等待所有任务完成
-                    if (res.efficiencyRatio < bestRatio) {
+                    if (res.efficiencyRatio < bestRatio ||
+                            (res.efficiencyRatio == bestRatio && succList.get(res.candidate).size() > succList.get(bestNode).size())) {
                         bestRatio = res.efficiencyRatio;
                         bestNode = res.candidate;
                     }
                 }
-
-                if (Parameter.DEBUG) System.out.println();
             } catch (InterruptedException | ExecutionException e) {
                 e.printStackTrace();
                 // 出现异常的话，根据需求处理，这里简单跳过
@@ -372,7 +372,8 @@ public class HybridScheduler_v6_6 {
             String bestNode = null;
             for (String r : readyNodes) {
                 double rank = upwardRanks.get(r);
-                double priority = rank - eftMap.get(r);
+                // todo
+                double priority = Parameter.beta * rank - eftMap.get(r);
                 if (priority > maxPriority) {
                     maxPriority = priority;
                     bestNode = r;
@@ -409,8 +410,7 @@ public class HybridScheduler_v6_6 {
         }
 
         // 计算效率比率
-//        return (double) -(totalCostOfScheduledNodes + currentNodeCost);
-        return (double) (finalMakespan - initialMakespan) / (totalCostOfScheduledNodes + currentNodeCost);
+        return (double) (Parameter.gamma * finalMakespan - initialMakespan) / (Parameter.delta * totalCostOfScheduledNodes + currentNodeCost);
     }
 
     private static int computeEarliestStartTime(String uuid,
