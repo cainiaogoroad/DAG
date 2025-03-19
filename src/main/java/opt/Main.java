@@ -48,7 +48,7 @@ public class Main {
 //        String path = "gantt_before_SyncTensorsGraph.56010_spmd";
 //        String path = "mem_gantt_before_SyncTensorsGraph.33240_spmd";
 //        String path = "mem_gantt_before_SyncTensorsGraph.33241_spmd";
-        String path = "tp2_gantt_before_SyncTensorsGraph.33240_spmd";
+        String path = "tp1_gantt_before_SyncTensorsGraph.33240_spmd";
 //        String pathset[] = {"tp1_gantt_before_SyncTensorsGraph.33240_spmd", "tp2_gantt_before_SyncTensorsGraph.33240_spmd",
 //                "tp4_gantt_before_SyncTensorsGraph.33240_spmd", "tp8_gantt_before_SyncTensorsGraph.33240_spmd"};
 //
@@ -149,7 +149,6 @@ public class Main {
 
         if (Parameter.DEBUG) {
             System.out.println("input node size: " + graph.nodes.size());
-            System.out.println(Parameter.alpha);
         }
 
         // 初始调度计时
@@ -171,7 +170,7 @@ public class Main {
         long localSearchStartTime = System.nanoTime();
 
         // 设置局部搜索参数
-        int iterations = 20;      // 局部搜索迭代次数
+        int iterations = 10;      // 局部搜索迭代次数
 
         // 执行局部搜索优化
         List<ScheduleResult> optimizedResults = DAGLocalSearch.iterativeOptimize(graph, results, iterations);

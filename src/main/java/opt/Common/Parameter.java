@@ -3,7 +3,7 @@ package opt.Common;
 import java.util.Random;
 
 public class Parameter {
-    public static boolean DEBUG = false;
+    public static boolean DEBUG = true;
     public static boolean useDynamicEFT = true;
     public static int priorityType = 0;
     public static double alpha = 1;
