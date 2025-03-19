@@ -11,17 +11,17 @@ public class DAGGraph {
     // 1. 新增字段：存放 “节点UUID -> 距离”
     public Map<String, Integer> uuidDistanceMap;
 
-    public Map<String, List<String>> candidateNodesMap;
+//    public Map<String, List<String>> candidateNodesMap;
 
-    public Map<String, Integer> nodeDurations;
+//    public Map<String, Integer> nodeDurations;
 
 
     public DAGGraph() {
         nodes = new ArrayList<>();
         edges = new ArrayList<>();
         mergedCommunicationNodes = new ArrayList<>();
-        uuidDistanceMap = new HashMap<>(); // 初始化
-        candidateNodesMap = new HashMap<>();
+//        uuidDistanceMap = new HashMap<>(); // 初始化
+//        candidateNodesMap = new HashMap<>();
     }
 
     public void addNode(DAGNode node) {
@@ -47,32 +47,6 @@ public class DAGGraph {
                     + ", To: " + edge.to
                     + ", Type: " + edge.typename
                     + ", Cost: " + edge.cost);
-        }
-    }
-
-    public void calculateNodeDuration()
-    {
-        nodeDurations = new HashMap<>();
-        for(DAGEdge edge: edges)
-        {
-            if(nodeDurations.containsKey(edge.from))
-            {
-                nodeDurations.put(edge.from, Integer.max(nodeDurations.get(edge.from), edge.cost));
-            }
-            else
-            {
-                nodeDurations.put(edge.from, edge.cost);
-            }
-        }
-        for(DAGNode node: nodes)
-        {
-            if(nodeDurations.containsKey(node.uuid))
-            {
-                nodeDurations.put(node.uuid, nodeDurations.get(node.uuid)+ node.cost);
-            }
-            else{
-                nodeDurations.put(node.uuid, node.cost);
-            }
         }
     }
 

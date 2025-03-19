@@ -58,7 +58,7 @@ public class HybridScheduler_v6_8 {
         // 5) 主调度循环
         while (!unscheduledNodes.isEmpty()) {
             int startTimeSize = startTime.size();
-            if (startTimeSize >= flag) {
+            if (startTimeSize >= flag && Parameter.DEBUG) {
                 System.out.println(startTimeSize + "/" + graph.nodes.size());
                 flag = startTimeSize + 100;
             }
@@ -222,7 +222,7 @@ public class HybridScheduler_v6_8 {
             // (E) 选定 bestNode 并更新真实调度状态
             if (bestNode != null) {
                 readyNodes.remove(bestNode);
-                graph.candidateNodesMap.put(bestNode, readyNodes);
+//                graph.candidateNodesMap.put(bestNode, readyNodes);
                 DAGNode finalNode = uuidToNode.get(bestNode);
                 int realEst = earliestStartTimes.get(bestNode);
                 int realFinish = realEst + finalNode.cost;

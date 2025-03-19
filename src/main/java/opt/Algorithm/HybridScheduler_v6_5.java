@@ -212,7 +212,7 @@ public class HybridScheduler_v6_5 {
             // (E) 选定 bestNode 并更新真实调度状态
             if (bestNode != null) {
                 readyNodes.remove(bestNode);
-                graph.candidateNodesMap.put(bestNode, readyNodes);
+//                graph.candidateNodesMap.put(bestNode, readyNodes);
                 DAGNode finalNode = uuidToNode.get(bestNode);
                 int realEst = earliestStartTimes.get(bestNode);
                 int realFinish = realEst + finalNode.cost;
