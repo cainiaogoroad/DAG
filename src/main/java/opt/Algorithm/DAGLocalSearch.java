@@ -4,6 +4,9 @@ import opt.Common.*;
 import opt.Utils.JsonSaver;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.stream.Collectors;
 
 /**
  * DAG图的局部搜索优化类
@@ -195,7 +198,20 @@ public class DAGLocalSearch {
     }
 
     /**
-     * 对调度结果进行迭代优化，通过局部搜索降低makespan
+     * 表示局部搜索结果的内部类
+     */
+    private static class LocalSearchResult {
+        final List<ScheduleResult> results;
+        final int makespan;
+
+        public LocalSearchResult(List<ScheduleResult> results, int makespan) {
+            this.results = results;
+            this.makespan = makespan;
+        }
+    }
+
+    /**
+     * 对调度结果进行迭代优化，通过并行局部搜索降低makespan
      *
      * @param graph DAG图
      * @param results 初始调度结果
@@ -207,6 +223,7 @@ public class DAGLocalSearch {
         int bestMakespan = calculateMakespan(bestResults);
 
         for (int iter = 0; iter < iterations; iter++) {
+            System.out.println("Iteration " + iter + " / " + iterations);
             boolean improved = false;
 
             // 将当前最佳结果转换为SearchSolution
@@ -219,44 +236,80 @@ public class DAGLocalSearch {
                 break;
             }
 
-            // 对每个communication节点尝试局部搜索
+            // 对每个communication节点尝试并行局部搜索
             for (int i = 0; i < commNodes.size(); i++) {
                 String nodeUuid = commNodes.get(i);
                 List<String> originalCommNodes = new ArrayList<>(commNodes);
+                final int nodeIndex = i;
 
-                // 尝试将节点移动到不同位置
+                // 并行尝试将节点移动到不同位置
+                List<CompletableFuture<LocalSearchResult>> futures = new ArrayList<>();
+
                 for (int newPos = Math.max(0, i - Parameter.localSearchSize);
                      newPos <= Math.min(commNodes.size() - 1, i + Parameter.localSearchSize);
                      newPos++) {
 
                     if (newPos == i) continue; // 跳过原始位置
 
-                    // 创建新的节点排序
-                    List<String> newCommNodes = new ArrayList<>(originalCommNodes);
-                    newCommNodes.remove(i);
-                    newCommNodes.add(newPos, nodeUuid);
+                    final int targetPos = newPos;
 
-                    // 创建新的解决方案
-                    SearchSolution newSolution = new SearchSolution();
-                    newSolution.solution = new HashMap<>(currentSolution.solution);
-                    newSolution.solution.put("communication", newCommNodes);
+                    // 创建异步任务评估新位置
+                    CompletableFuture<LocalSearchResult> future = CompletableFuture.supplyAsync(() -> {
+                        // 创建新的节点排序
+                        List<String> newCommNodes = new ArrayList<>(originalCommNodes);
+                        newCommNodes.remove(nodeIndex);
+                        newCommNodes.add(targetPos, nodeUuid);
 
-                    // 转换回调度结果并计算makespan
-                    List<ScheduleResult> newResults = toScheduleResults(newSolution, graph);
-                    if (newResults.isEmpty()) {
-                        // 无效的调度方案，可能违反了依赖关系
-                        continue;
+                        // 创建新的解决方案
+                        SearchSolution newSolution = new SearchSolution();
+                        newSolution.solution = new HashMap<>(currentSolution.solution);
+                        newSolution.solution.put("communication", newCommNodes);
+
+                        // 转换回调度结果并计算makespan
+                        List<ScheduleResult> newResults = toScheduleResults(newSolution, graph);
+                        if (newResults.isEmpty()) {
+                            // 无效的调度方案，返回极大值makespan
+                            return new LocalSearchResult(new ArrayList<>(), Integer.MAX_VALUE);
+                        }
+
+                        int newMakespan = calculateMakespan(newResults);
+                        return new LocalSearchResult(newResults, newMakespan);
+                    });
+
+                    futures.add(future);
+                }
+
+                try {
+                    // 等待所有并行任务完成并获取结果
+                    CompletableFuture<Void> allFutures = CompletableFuture.allOf(
+                            futures.toArray(new CompletableFuture[0])
+                    );
+
+                    // 等待所有任务完成
+                    allFutures.join();
+
+                    // 查找最佳结果
+                    LocalSearchResult bestLocalResult = null;
+                    for (CompletableFuture<LocalSearchResult> future : futures) {
+                        LocalSearchResult result = future.get();
+                        if (result.results.isEmpty()) continue;
+
+                        if (bestLocalResult == null || result.makespan < bestLocalResult.makespan) {
+                            bestLocalResult = result;
+                        }
                     }
 
-                    int newMakespan = calculateMakespan(newResults);
-
-                    // 如果新方案更好，更新最佳结果
-                    if (newMakespan < bestMakespan) {
-                        bestMakespan = newMakespan;
-                        bestResults = newResults;
+                    // 如果找到了更好的解决方案，更新最佳结果
+                    if (bestLocalResult != null && bestLocalResult.makespan < bestMakespan) {
+                        bestMakespan = bestLocalResult.makespan;
+                        bestResults = bestLocalResult.results;
                         improved = true;
                         break;
                     }
+
+                } catch (InterruptedException | ExecutionException e) {
+                    // 处理异常，继续使用当前最佳结果
+                    e.printStackTrace();
                 }
 
                 if (improved) {
@@ -267,6 +320,7 @@ public class DAGLocalSearch {
 
             if (!improved) {
                 // 如果一次迭代中没有找到改进，提前退出
+                System.out.println("No improvement found in iteration " + iter);
                 break;
             }
         }

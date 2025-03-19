@@ -3,6 +3,7 @@ package opt;
 import opt.Algorithm.*;
 //import Archive.*;
 import opt.Common.DAGGraph;
+import opt.Common.DAGNode;
 import opt.Common.Parameter;
 import opt.Common.ScheduleResult;
 import opt.Utils.*;
@@ -147,6 +148,13 @@ public class Main {
         DAGGraph graph = DAGGraphReader.readGraphFromJSON(path);
         CommunicationEdgePreprocessing.createCommunicationNodes(graph);
 
+        int cnt = 0;
+        for(DAGNode node : graph.nodes) {
+            if(node.typename == "communication")
+                cnt ++;
+        }
+        System.out.println(cnt);
+
         if (Parameter.DEBUG) {
             System.out.println("input node size: " + graph.nodes.size());
         }
@@ -170,7 +178,7 @@ public class Main {
         long localSearchStartTime = System.nanoTime();
 
         // 设置局部搜索参数
-        int iterations = 10;      // 局部搜索迭代次数
+        int iterations = 100;      // 局部搜索迭代次数
 
         // 执行局部搜索优化
         List<ScheduleResult> optimizedResults = DAGLocalSearch.iterativeOptimize(graph, results, iterations);

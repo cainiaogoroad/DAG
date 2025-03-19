@@ -12,6 +12,6 @@ public class Parameter {
     public static double delta = 1;
     public static int topK = 10;
     public static int depth = 100;
-    public static int localSearchSize = 10;
+    public static int localSearchSize = 100;
     public static Random random = new Random(804);
 }
