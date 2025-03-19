@@ -7,10 +7,7 @@ public class ScheduleResult {
     public int startTime;
     public int finishTime;
 
-    public ScheduleResult()
-    {
-
-    }
+    public ScheduleResult() {}
 
     public ScheduleResult(String uuid, String name, String typename, int startTime, int finishTime) {
         this.uuid = uuid;
