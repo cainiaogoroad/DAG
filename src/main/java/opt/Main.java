@@ -12,7 +12,7 @@ import java.util.List;
 
 
 public class Main {
-
+//
 //    public static void main(String[] args) {
 //        if (args.length < 1) {
 //            System.out.println("Usage: java -jar DAG-1.0-SNAPSHOT.jar <input_json_path> [output_json_path]");
@@ -30,7 +30,7 @@ public class Main {
 //        }
 //
 //        try {
-//            double res = solve(inputPath, outputPath);
+//            double res = solveAndOpt(inputPath, outputPath);
 //            System.out.println("result: " + res);
 //        } catch (Exception e) {
 //            System.err.println("Error processing file: " + e.getMessage());
@@ -49,17 +49,17 @@ public class Main {
 //        String path = "gantt_before_SyncTensorsGraph.56010_spmd";
 //        String path = "mem_gantt_before_SyncTensorsGraph.33240_spmd";
 //        String path = "mem_gantt_before_SyncTensorsGraph.33241_spmd";
-        String path = "tp1_gantt_before_SyncTensorsGraph.33240_spmd";
-//        String pathset[] = {"tp1_gantt_before_SyncTensorsGraph.33240_spmd", "tp2_gantt_before_SyncTensorsGraph.33240_spmd",
-//                "tp4_gantt_before_SyncTensorsGraph.33240_spmd", "tp8_gantt_before_SyncTensorsGraph.33240_spmd"};
-//
-//        for (int i = 0; i < 4; i++) {
-//            System.out.println(solve("data/" + pathset[i] + ".json", "-1"));
-//        }
+//        String path = "tp8_gantt_before_SyncTensorsGraph.33240_spmd";
+        String pathset[] = {"tp1_gantt_before_SyncTensorsGraph.33240_spmd", "tp2_gantt_before_SyncTensorsGraph.33240_spmd",
+                "tp4_gantt_before_SyncTensorsGraph.33240_spmd", "tp8_gantt_before_SyncTensorsGraph.33240_spmd"};
+
+        for (int i = 0; i < 4; i++) {
+            System.out.println(solve("data/" + pathset[i] + ".json", "-1"));
+        }
 
 //           solveMultiParam();
 //          solve("data/" + path + ".json","-1");
-          solveAndOpt("data/" + path + ".json","-1");
+//          solveAndOpt("data/" + path + ".json","-1");
     }
 
     public static void solveMultiParam() {
@@ -103,13 +103,13 @@ public class Main {
 
 
     public static double solve(String path, String outputPath) {
-//        Parameter.DEBUG = true;
+        Parameter.DEBUG = false;
         DAGGraph graph = DAGGraphReader.readGraphFromJSON(path);
         CommunicationEdgePreprocessing.createCommunicationNodes(graph);
 
         if (Parameter.DEBUG) {
             System.out.println("input node size: " + graph.nodes.size());
-            System.out.println(Parameter.alpha);
+            System.out.println(Parameter.alpha + " " + Parameter.beta + " " + Parameter.gamma + " " + Parameter.delta);
         }
 
         long startTime = System.nanoTime();
@@ -118,7 +118,8 @@ public class Main {
 //        List<ScheduleResult> results = HybridScheduler_v5_8.scheduleDAG(graph, 90.0 * 1024 * 1024 * 1024);
 //        List<ScheduleResult> results = HybridScheduler_v4_3.scheduleDAG(graph);
 //        List<ScheduleResult> results = HybridScheduler_v6_7.scheduleDAG(graph);
-        List<ScheduleResult> results = HybridScheduler_v6_7.scheduleDAG(graph);
+//        List<ScheduleResult> results = HybridScheduler_v6_7.scheduleDAG(graph);
+        List<ScheduleResult> results = HybridScheduler_v6_8.scheduleDAG(graph);
         // 记录结束时间
         long endTime = System.nanoTime();
         // 计算执行时间
@@ -148,13 +149,6 @@ public class Main {
         DAGGraph graph = DAGGraphReader.readGraphFromJSON(path);
         CommunicationEdgePreprocessing.createCommunicationNodes(graph);
 
-        int cnt = 0;
-        for(DAGNode node : graph.nodes) {
-            if(node.typename == "communication")
-                cnt ++;
-        }
-        System.out.println(cnt);
-
         if (Parameter.DEBUG) {
             System.out.println("input node size: " + graph.nodes.size());
         }
@@ -178,7 +172,7 @@ public class Main {
         long localSearchStartTime = System.nanoTime();
 
         // 设置局部搜索参数
-        int iterations = 100;      // 局部搜索迭代次数
+        int iterations = 20;      // 局部搜索迭代次数
 
         // 执行局部搜索优化
         List<ScheduleResult> optimizedResults = DAGLocalSearch.iterativeOptimize(graph, results, iterations);

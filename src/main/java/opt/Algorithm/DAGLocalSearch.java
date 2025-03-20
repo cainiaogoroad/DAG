@@ -223,7 +223,7 @@ public class DAGLocalSearch {
         int bestMakespan = calculateMakespan(bestResults);
 
         for (int iter = 0; iter < iterations; iter++) {
-            System.out.println("Iteration " + iter + " / " + iterations);
+
             boolean improved = false;
 
             // 将当前最佳结果转换为SearchSolution
@@ -318,6 +318,7 @@ public class DAGLocalSearch {
                 }
             }
 
+            System.out.println("Iteration " + iter + " / " + iterations + ": best makespan = " + bestMakespan);
             if (!improved) {
                 // 如果一次迭代中没有找到改进，提前退出
                 System.out.println("No improvement found in iteration " + iter);
