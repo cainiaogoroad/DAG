@@ -20,7 +20,7 @@ public class DAGGraph {
         nodes = new ArrayList<>();
         edges = new ArrayList<>();
         mergedCommunicationNodes = new ArrayList<>();
-//        uuidDistanceMap = new HashMap<>(); // 初始化
+        uuidDistanceMap = new HashMap<>(); // 初始化
 //        candidateNodesMap = new HashMap<>();
     }
 
