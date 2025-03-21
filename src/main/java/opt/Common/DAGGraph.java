@@ -1,5 +1,8 @@
 package opt.Common;
 
+import java.io.BufferedWriter;
+import java.io.FileWriter;
+import java.io.IOException;
 import java.util.*;
 
 public class DAGGraph {
@@ -97,6 +100,26 @@ public class DAGGraph {
             int count = uuidList.size();
             System.out.println(dist + " : " + count + " " + uuidList);
         }
+
+        // 文件名
+        String fileName = "distanceToNodesMap.txt";
+
+        // 保存 Map 到文件
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(fileName))) {
+            // 遍历 Map
+            for (Map.Entry<Integer, List<String>> entry : distanceToNodesMap.entrySet()) {
+                // 获取键和值
+                Integer key = entry.getKey();
+                List<String> values = entry.getValue();
+
+                // 将每个键值对写入文件，用格式： key=[value1, value2, ...]
+                writer.write(key + " = " + values);
+                writer.newLine(); // 写入换行符
+            }
+            System.out.println("Map 已成功保存到文件: " + fileName);
+        } catch (IOException e) {
+            System.err.println("写入文件时发生错误: " + e.getMessage());
+        }
     }
 
     private List<DAGNode> findAllTerminalNodes() {
@@ -138,10 +161,11 @@ public class DAGGraph {
 
     /**
      * DFS + 记忆化：求从当前节点到“任意终点”节点的最长路径长度（基于节点数）。
-     * @param node 当前节点
+     *
+     * @param node        当前节点
      * @param terminalSet 存放所有终点节点的集合
-     * @param adj 正向邻接表
-     * @param memo 记忆化表：<节点, 最长路径长度>
+     * @param adj         正向邻接表
+     * @param memo        记忆化表：<节点, 最长路径长度>
      * @return 如果 node 可达任意终点 => 返回最长路径长度；否则返回 0
      */
     private int getLongestDistance(DAGNode node,

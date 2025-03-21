@@ -2,12 +2,17 @@ package opt.Algorithm;
 
 import opt.Common.*;
 
+import java.io.BufferedWriter;
+import java.io.FileWriter;
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.*;
 
 public class HybridScheduler_v6_7 {
 
     public static List<ScheduleResult> scheduleDAG(DAGGraph graph) {
+//        Map<String, Double> heftSave = new HashMap<>();
+//        Map<String, Integer> eftSave = new HashMap<>();
         // 1) 计算上行等级
         Map<String, Double> upwardRanks = computeUpwardRanks(graph);
 
@@ -221,6 +226,8 @@ public class HybridScheduler_v6_7 {
 
             // (E) 选定 bestNode 并更新真实调度状态
             if (bestNode != null) {
+//                heftSave.put(bestNode, upwardRanks.get(bestNode));
+//                eftSave.put(bestNode, earliestFinishTimes.get(bestNode));
                 readyNodes.remove(bestNode);
 //                graph.candidateNodesMap.put(bestNode, readyNodes);
                 DAGNode finalNode = uuidToNode.get(bestNode);
@@ -249,6 +256,32 @@ public class HybridScheduler_v6_7 {
         }
         scheduleResults.sort(Comparator.comparingInt(r -> r.startTime));
 
+//        // 文件名
+//        String fileName = "heft.txt";
+//
+//        try (BufferedWriter writer = new BufferedWriter(new FileWriter(fileName))) {
+//            // 遍历 HashMap 并将每个键值对写入文件
+//            for (Map.Entry<String, Double> entry : heftSave.entrySet()) {
+//                writer.write(entry.getKey() + "=" + entry.getValue());
+//                writer.newLine(); // 写入换行符
+//            }
+//            System.out.println("HashMap 已成功保存到文件: " + fileName);
+//        } catch (IOException e) {
+//            System.err.println("写入文件时发生错误: " + e.getMessage());
+//        }
+//
+//        fileName = "eft.txt";
+//
+//        try (BufferedWriter writer = new BufferedWriter(new FileWriter(fileName))) {
+//            // 遍历 HashMap 并将每个键值对写入文件
+//            for (Map.Entry<String, Integer> entry : eftSave.entrySet()) {
+//                writer.write(entry.getKey() + "=" + entry.getValue());
+//                writer.newLine(); // 写入换行符
+//            }
+//            System.out.println("HashMap 已成功保存到文件: " + fileName);
+//        } catch (IOException e) {
+//            System.err.println("写入文件时发生错误: " + e.getMessage());
+//        }
         return scheduleResults;
     }
 

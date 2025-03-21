@@ -49,16 +49,16 @@ public class Main {
 //        String path = "gantt_before_SyncTensorsGraph.56010_spmd";
 //        String path = "mem_gantt_before_SyncTensorsGraph.33240_spmd";
 //        String path = "mem_gantt_before_SyncTensorsGraph.33241_spmd";
-//        String path = "tp8_gantt_before_SyncTensorsGraph.33240_spmd";
-        String pathset[] = {"tp1_gantt_before_SyncTensorsGraph.33240_spmd", "tp2_gantt_before_SyncTensorsGraph.33240_spmd",
-                "tp4_gantt_before_SyncTensorsGraph.33240_spmd", "tp8_gantt_before_SyncTensorsGraph.33240_spmd"};
-
-        for (int i = 0; i < 4; i++) {
-            System.out.println(solve("data/" + pathset[i] + ".json", "-1"));
-        }
+        String path = "tp1_gantt_before_SyncTensorsGraph.33240_spmd";
+//        String pathset[] = {"tp1_gantt_before_SyncTensorsGraph.33240_spmd", "tp2_gantt_before_SyncTensorsGraph.33240_spmd",
+//                "tp4_gantt_before_SyncTensorsGraph.33240_spmd", "tp8_gantt_before_SyncTensorsGraph.33240_spmd"};
+//
+//        for (int i = 0; i < 4; i++) {
+//            System.out.println(solve("data/" + pathset[i] + ".json", "-1"));
+//        }
 
 //           solveMultiParam();
-//          solve("data/" + path + ".json","-1");
+          solve("data/" + path + ".json","-1");
 //          solveAndOpt("data/" + path + ".json","-1");
     }
 
@@ -106,7 +106,7 @@ public class Main {
         Parameter.DEBUG = false;
         DAGGraph graph = DAGGraphReader.readGraphFromJSON(path);
         CommunicationEdgePreprocessing.createCommunicationNodes(graph);
-
+//        graph.printLongestPathDistribution();
         if (Parameter.DEBUG) {
             System.out.println("input node size: " + graph.nodes.size());
             System.out.println(Parameter.alpha + " " + Parameter.beta + " " + Parameter.gamma + " " + Parameter.delta);
@@ -118,8 +118,8 @@ public class Main {
 //        List<ScheduleResult> results = HybridScheduler_v5_8.scheduleDAG(graph, 90.0 * 1024 * 1024 * 1024);
 //        List<ScheduleResult> results = HybridScheduler_v4_3.scheduleDAG(graph);
 //        List<ScheduleResult> results = HybridScheduler_v6_7.scheduleDAG(graph);
-//        List<ScheduleResult> results = HybridScheduler_v6_7.scheduleDAG(graph);
-        List<ScheduleResult> results = HybridScheduler_v6_8.scheduleDAG(graph);
+        List<ScheduleResult> results = HybridScheduler_v6_7.scheduleDAG(graph);
+//        List<ScheduleResult> results = HybridScheduler_v6_8.scheduleDAG(graph);
         // 记录结束时间
         long endTime = System.nanoTime();
         // 计算执行时间
