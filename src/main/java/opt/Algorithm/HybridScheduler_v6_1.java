@@ -7,16 +7,16 @@ import java.util.concurrent.*;
 
 public class HybridScheduler_v6_1 {
 
-    // 线程池可考虑只初始化一次，在类中作为静态成员等，这里只是示例
+    
     private static final ExecutorService executor = Executors.newFixedThreadPool(
             Runtime.getRuntime().availableProcessors()
     );
 
     public static List<ScheduleResult> scheduleDAG(DAGGraph graph) {
-        // 1) 计算上行等级
+        
         Map<String, Double> upwardRanks = computeUpwardRanks(graph);
 
-        // 2) 构建图的数据结构
+        
         Map<String, DAGNode> uuidToNode = new HashMap<>();
         Map<String, List<DAGEdge>> succList = new HashMap<>();
         Map<String, List<DAGEdge>> predList = new HashMap<>();
@@ -34,12 +34,12 @@ public class HybridScheduler_v6_1 {
             inDegree.put(edge.to, inDegree.get(edge.to) + 1);
         }
 
-        // 3) 开始/结束时间、资源可用性
+        
         Map<String, Integer> startTime = new HashMap<>();
         Map<String, Integer> finishTime = new HashMap<>();
         Map<String, Integer> availableTime = new HashMap<>();
 
-        // 初始化资源类型
+        
         Set<String> types = new HashSet<>();
         for (DAGNode node : graph.nodes) {
             types.add(node.typename);
@@ -48,7 +48,7 @@ public class HybridScheduler_v6_1 {
             availableTime.put(type, 0);
         }
 
-        // 4) 未调度节点 & 零成本节点
+        
         Set<String> unscheduledNodes = new HashSet<>(uuidToNode.keySet());
         Set<String> zeroCostNodes = new HashSet<>();
         for (DAGNode node : graph.nodes) {
@@ -59,14 +59,14 @@ public class HybridScheduler_v6_1 {
 
         int flag = 0;
 
-        // 5) 主调度循环
+        
         while (!unscheduledNodes.isEmpty()) {
             int startTimeSize = startTime.size();
             if (startTimeSize >= flag) {
                 System.out.println(startTimeSize + "/" + graph.nodes.size());
                 flag = startTimeSize + 100;
             }
-            // (A) 先处理零成本节点
+            
             List<String> zeroCostNodesToProcess = new ArrayList<>();
             for (String uuid : unscheduledNodes) {
                 if (inDegree.get(uuid) == 0 && zeroCostNodes.contains(uuid)) {
@@ -85,7 +85,7 @@ public class HybridScheduler_v6_1 {
                 }
             }
 
-            // (B) 处理有成本的就绪节点
+            
             List<String> readyNodes = new ArrayList<>();
             for (String uuid : unscheduledNodes) {
                 if (inDegree.get(uuid) == 0 && !zeroCostNodes.contains(uuid)) {
@@ -94,13 +94,13 @@ public class HybridScheduler_v6_1 {
             }
             if (readyNodes.isEmpty()) {
                 if (unscheduledNodes.isEmpty()) {
-                    break; // 所有节点都已调度
+                    break; 
                 } else {
                     continue;
                 }
             }
 
-            // 计算最早开始/结束时间 & 基础优先级
+            
             Map<String, Integer> earliestStartTimes = new HashMap<>();
             Map<String, Integer> earliestFinishTimes = new HashMap<>();
             Map<String, Double> basePriorities = new HashMap<>();
@@ -111,7 +111,7 @@ public class HybridScheduler_v6_1 {
                 int eftWithResource = estWithResource + uuidToNode.get(uuid).cost;
                 earliestFinishTimes.put(uuid, eftWithResource);
 
-                // 用来排序拿 topK
+                
                 double rank = upwardRanks.get(uuid);
                 int priorityEFT = eftWithResource;
 
@@ -120,24 +120,24 @@ public class HybridScheduler_v6_1 {
                 basePriorities.put(uuid, p);
             }
 
-            // (C) 排序并取 topK
-            int topK = Parameter.topK; // 在Parameter类中定义
+            
+            int topK = Parameter.topK; 
             readyNodes.sort((a, b) -> Double.compare(basePriorities.get(b), basePriorities.get(a)));
             List<String> candidateNodes = readyNodes.subList(0, Math.min(topK, readyNodes.size()));
 
-            // (D) 并行模拟
-            // 先准备一批任务
+            
+            
             List<Callable<CandidateResult>> tasks = new ArrayList<>();
             for (String candidate : candidateNodes) {
                 tasks.add(() -> {
-                    // === 拷贝当前状态 ===
+                    
                     Map<String, Integer> copyStartTime = new HashMap<>(startTime);
                     Map<String, Integer> copyFinishTime = new HashMap<>(finishTime);
                     Map<String, Integer> copyAvailableTime = new HashMap<>(availableTime);
                     Set<String> copyUnscheduled = new HashSet<>(unscheduledNodes);
                     Map<String, Integer> copyInDegree = new HashMap<>(inDegree);
 
-                    // 先“假设”调度 candidate
+                    
                     DAGNode node = uuidToNode.get(candidate);
                     int estCandidate = earliestStartTimes.get(candidate);
                     int finishCandidate = estCandidate + node.cost;
@@ -151,7 +151,7 @@ public class HybridScheduler_v6_1 {
                         copyInDegree.put(edge.to, copyInDegree.get(edge.to) - 1);
                     }
 
-                    // 然后用贪心模拟调度剩余节点
+                    
                     int makespan = simulateGreedySchedule(
                             copyUnscheduled,
                             copyInDegree,
@@ -172,12 +172,12 @@ public class HybridScheduler_v6_1 {
             int bestMakespan = Integer.MAX_VALUE;
 
             try {
-                // 并行执行所有任务
+                
                 List<Future<CandidateResult>> futures = executor.invokeAll(tasks);
 
-                // 汇总结果，选最优
+                
                 for (Future<CandidateResult> f : futures) {
-                    CandidateResult res = f.get(); // 等待任务完成
+                    CandidateResult res = f.get(); 
                     if (Parameter.DEBUG) {
                         System.out.print(res.candidate + ": " + res.makespan + ", ");
                     }
@@ -189,10 +189,10 @@ public class HybridScheduler_v6_1 {
                 if (Parameter.DEBUG) System.out.println();
             } catch (InterruptedException | ExecutionException e) {
                 e.printStackTrace();
-                // 出现异常的话，根据需求处理，这里简单跳过
+                
             }
 
-            // (E) 选定 bestNode 并更新真实调度状态
+            
             if (bestNode != null) {
                 DAGNode finalNode = uuidToNode.get(bestNode);
                 int realEst = earliestStartTimes.get(bestNode);
@@ -212,7 +212,7 @@ public class HybridScheduler_v6_1 {
         }
         executor.shutdown();
 
-        // 6) 组装结果并排序
+        
         List<ScheduleResult> scheduleResults = new ArrayList<>();
         for (String uuid : uuidToNode.keySet()) {
             DAGNode node = uuidToNode.get(uuid);
@@ -222,21 +222,19 @@ public class HybridScheduler_v6_1 {
         }
         scheduleResults.sort(Comparator.comparingInt(r -> r.startTime));
 
-        // (可选) validate
-//        if (!validateSchedule(scheduleResults, predList, uuidToNode)) {
-//            throw new RuntimeException("调度结果中存在依赖关系被违反的情况！");
-//        }
+        
+
+
+
 
         return scheduleResults;
 
     }
 
 
-    // =============== 辅助函数 ===============
+    
 
-    /**
-     * 用于返回候选节点模拟结果的简单结构
-     */
+    
     private static class CandidateResult {
         public final String candidate;
         public final int makespan;
@@ -247,9 +245,7 @@ public class HybridScheduler_v6_1 {
         }
     }
 
-    /**
-     * 使用 (priority = rank - dynamicEFT) 的贪心调度模拟，返回 makespan
-     */
+    
     private static int simulateGreedySchedule(
             Set<String> unscheduled,
             Map<String, Integer> inDegree,
@@ -269,7 +265,7 @@ public class HybridScheduler_v6_1 {
         }
 
         while (!unscheduled.isEmpty()) {
-            // 先处理零成本节点
+            
             List<String> zeroCostReady = new ArrayList<>();
             for (String uuid : unscheduled) {
                 if (inDegree.get(uuid) == 0 && zeroCostNodes.contains(uuid)) {
@@ -337,7 +333,7 @@ public class HybridScheduler_v6_1 {
             }
         }
 
-        // 计算 makespan
+        
         int makespan = 0;
         for (Integer ft : finishTime.values()) {
             if (ft > makespan) {
@@ -433,7 +429,7 @@ public class HybridScheduler_v6_1 {
             scheduledFinishTimes.put(result.uuid, result.finishTime);
         }
 
-        // 检查依赖
+        
         for (ScheduleResult result : scheduleResults) {
             String uuid = result.uuid;
             List<DAGEdge> predecessors = predList.get(uuid);
@@ -454,7 +450,7 @@ public class HybridScheduler_v6_1 {
             }
         }
 
-        // 检查资源冲突
+        
         Map<String, Map<Integer, Integer>> resourceUsage = new HashMap<>();
         for (ScheduleResult result : scheduleResults) {
             if (result.finishTime > result.startTime) {

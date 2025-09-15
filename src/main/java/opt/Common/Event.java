@@ -1,7 +1,7 @@
 package opt.Common;
 
 
-// 定义事件类
+
 public class Event implements Comparable<Event> {
     public int time;
     public String nodeUuid;

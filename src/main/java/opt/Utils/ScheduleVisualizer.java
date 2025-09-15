@@ -10,7 +10,7 @@ import java.util.*;
 public class ScheduleVisualizer {
 
     public static void generateCSV(List<ScheduleResult> results, List<DAGEdge> edges,String outputPath, String path) {
-        // Build nodeResultsMap, nodeStartTimes, nodeFinishTimes
+        
         Map<String, ScheduleResult> nodeResultsMap = new HashMap<>();
         Map<String, Integer> nodeStartTimes = new HashMap<>();
         Map<String, Integer> nodeFinishTimes = new HashMap<>();
@@ -21,28 +21,28 @@ public class ScheduleVisualizer {
             nodeFinishTimes.put(result.uuid, result.finishTime);
         }
 
-        // Create tasks list
+        
         List<TaskExecution> tasks = new ArrayList<>();
 
-        // Add node tasks
+        
         for (ScheduleResult result : results) {
-            String type = result.typename; // "compute", "communication", etc.
+            String type = result.typename; 
             tasks.add(new TaskExecution(result.uuid, type, result.startTime, result.finishTime));
         }
 
-        // Add edge tasks
+        
         for (DAGEdge edge : edges) {
             int edgeStartTime = nodeFinishTimes.get(edge.from);
             int edgeFinishTime = edgeStartTime + edge.cost;
 
-            // 2 -> 2__3 的cost为0，无法显示
+            
             if (edge.cost > 0) {
                 String edgeName = edge.from + "->" + edge.to;
                 tasks.add(new TaskExecution(edgeName, "edge", edgeStartTime, edgeFinishTime));
             }
         }
 
-        // Determine total execution time
+        
         int totalExecutionTime = 0;
         for (TaskExecution task : tasks) {
             if (task.finishTime > totalExecutionTime) {
@@ -50,13 +50,13 @@ public class ScheduleVisualizer {
             }
         }
 
-        // Initialize time to type to task mapping
+        
         Map<Integer, Map<String, String>> timeToTypeToTask = new TreeMap<>();
 
-        // Initialize types
+        
         String[] types = {"communication", "compute", "communication_edge", "edge"};
 
-        // Initialize the maps for each time
+        
         for (int t = 0; t <= totalExecutionTime; t++) {
             Map<String, String> typeToTask = new HashMap<>();
             for (String type : types) {
@@ -65,7 +65,7 @@ public class ScheduleVisualizer {
             timeToTypeToTask.put(t, typeToTask);
         }
 
-        // Populate the maps
+        
         for (TaskExecution task : tasks) {
             for (int t = task.startTime; t < task.finishTime; t++) {
                 if (t > totalExecutionTime) {
@@ -87,17 +87,17 @@ public class ScheduleVisualizer {
                         typeToTask.put("edge", existingEdges + "&" + task.name);
                     }
                 } else {
-                    // For node types
+                    
                     typeToTask.put(task.type, task.name);
                 }
             }
         }
 
-        // Write the CSV
+        
         try {
             FileWriter csvWriter = new FileWriter(outputPath + "/" + path + "_schedule.csv");
 
-            // Write header
+            
             csvWriter.append("time,communication,compute,communication_edge,edge\n");
 
             for (int t = 0; t <= totalExecutionTime; t++) {

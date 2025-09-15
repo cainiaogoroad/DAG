@@ -13,7 +13,7 @@ public class DAGNode {
         this.name = name;
         this.cost = cost;
         this.demand = demand;
-//        if(this.demand == 1048576)
-//            this.demand += Parameter.random.nextInt(2000) - 1000;
+
+
     }
 }

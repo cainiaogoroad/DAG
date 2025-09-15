@@ -16,17 +16,17 @@ public class DAGGraphReader {
         DAGGraph graph = new DAGGraph();
 
         try {
-            // Read the content of the file as a String
+            
             String content = new String(Files.readAllBytes(Paths.get(filePath)));
 
-            // Parse the JSON content using FastJSON
+            
             JSONObject jsonObject = JSON.parseObject(content);
 
-            // Extract nodes and edges
+            
             JSONArray nodesArray = jsonObject.getJSONArray("nodes");
             JSONArray edgesArray = jsonObject.getJSONArray("edges");
 
-            // Parse nodes
+            
             for (int i = 0; i < nodesArray.size(); i++) {
                 JSONObject node = nodesArray.getJSONObject(i);
                 String uuid = node.getString("uuid");
@@ -37,7 +37,7 @@ public class DAGGraphReader {
                 graph.addNode(new DAGNode(uuid, typename, name, cost, demand));
             }
 
-            // Parse edges
+            
             for (int i = 0; i < edgesArray.size(); i++) {
                 JSONObject edge = edgesArray.getJSONObject(i);
                 String from = edge.getString("from");

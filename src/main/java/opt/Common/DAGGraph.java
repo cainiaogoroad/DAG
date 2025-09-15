@@ -11,20 +11,20 @@ public class DAGGraph {
     public List<String> mergedCommunicationNodes;
     public Set<DAGNode> longestPath;
 
-    // 1. 新增字段：存放 “节点UUID -> 距离”
+    
     public Map<String, Integer> uuidDistanceMap;
 
-//    public Map<String, List<String>> candidateNodesMap;
 
-//    public Map<String, Integer> nodeDurations;
+
+
 
 
     public DAGGraph() {
         nodes = new ArrayList<>();
         edges = new ArrayList<>();
         mergedCommunicationNodes = new ArrayList<>();
-        uuidDistanceMap = new HashMap<>(); // 初始化
-//        candidateNodesMap = new HashMap<>();
+        uuidDistanceMap = new HashMap<>(); 
+
     }
 
     public void addNode(DAGNode node) {
@@ -53,44 +53,41 @@ public class DAGGraph {
         }
     }
 
-    /**
-     * 计算并打印：每个节点到“任意终点节点”（出度为0）的最长路径分布（distance : count [uuids]）。
-     * 并将 uuid->distance 存入 uuidDistanceMap。
-     */
+    
     public void printLongestPathDistribution() {
-        // 1. 找到所有终点节点（出度=0）
+        
         List<DAGNode> terminalNodes = findAllTerminalNodes();
         if (terminalNodes.isEmpty()) {
             System.out.println("图中没有出度为0的节点，无法计算最长路径。");
             return;
         }
 
-        // 2. 构建正向邻接表
+        
         Map<DAGNode, List<DAGNode>> forwardAdj = buildForwardAdjList();
 
-        // 3. DFS + 记忆化：计算每个节点到“任意终点”的最长距离
+        
         Map<DAGNode, Integer> memo = new HashMap<>();
         Set<DAGNode> terminalSet = new HashSet<>(terminalNodes);
         for (DAGNode node : nodes) {
             getLongestDistance(node, terminalSet, forwardAdj, memo);
         }
 
-        // 4. 将距离 > 0 的节点分组统计：distance -> [list of uuids]
+        
         Map<Integer, List<String>> distanceToNodesMap = new HashMap<>();
 
-        // 这里顺便把节点的距离存到 uuidDistanceMap 中
+        
         for (DAGNode node : nodes) {
             int dist = memo.getOrDefault(node, 0);
-            // 将结果写入 graph 的 uuidDistanceMap
+            
             uuidDistanceMap.put(node.uuid, dist);
 
             if (dist > 0) {
                 distanceToNodesMap.putIfAbsent(dist, new ArrayList<>());
-                distanceToNodesMap.get(dist).add(node.uuid);
+                distanceToNodesMap.get(dist).add(node.name);
             }
         }
 
-        // 5. 打印“distance : count [uuid...]”
+        
         List<Integer> sortedDistances = new ArrayList<>(distanceToNodesMap.keySet());
         Collections.sort(sortedDistances);
 
@@ -101,20 +98,20 @@ public class DAGGraph {
             System.out.println(dist + " : " + count + " " + uuidList);
         }
 
-        // 文件名
+        
         String fileName = "distanceToNodesMap.txt";
 
-        // 保存 Map 到文件
+        
         try (BufferedWriter writer = new BufferedWriter(new FileWriter(fileName))) {
-            // 遍历 Map
+            
             for (Map.Entry<Integer, List<String>> entry : distanceToNodesMap.entrySet()) {
-                // 获取键和值
+                
                 Integer key = entry.getKey();
                 List<String> values = entry.getValue();
 
-                // 将每个键值对写入文件，用格式： key=[value1, value2, ...]
+                
                 writer.write(key + " = " + values);
-                writer.newLine(); // 写入换行符
+                writer.newLine(); 
             }
             System.out.println("Map 已成功保存到文件: " + fileName);
         } catch (IOException e) {
@@ -159,15 +156,7 @@ public class DAGGraph {
         return forwardAdj;
     }
 
-    /**
-     * DFS + 记忆化：求从当前节点到“任意终点”节点的最长路径长度（基于节点数）。
-     *
-     * @param node        当前节点
-     * @param terminalSet 存放所有终点节点的集合
-     * @param adj         正向邻接表
-     * @param memo        记忆化表：<节点, 最长路径长度>
-     * @return 如果 node 可达任意终点 => 返回最长路径长度；否则返回 0
-     */
+    
     private int getLongestDistance(DAGNode node,
                                    Set<DAGNode> terminalSet,
                                    Map<DAGNode, List<DAGNode>> adj,
